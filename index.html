@@ -13,9 +13,9 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Spending</title>
 <style>
-:root{--bg:#f6f5f2;--card:#fff;--ink:#1c1b19;--ink2:#67645e;--line:#e3e0da;--acc:#2b6a59;--acc2:#e5efea;--warn:#9a4a16;--warnbg:#fbece0;--bar:#2b6a59}
-:root[data-theme=dark]{--bg:#141413;--card:#1e1e1c;--ink:#eceae5;--ink2:#a19e95;--line:#34332f;--acc:#7cc4ad;--acc2:#22302b;--warn:#eba475;--warnbg:#3a2a1f;--bar:#6db59e;color-scheme:dark}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141413;--card:#1e1e1c;--ink:#eceae5;--ink2:#a19e95;--line:#34332f;--acc:#7cc4ad;--acc2:#22302b;--warn:#eba475;--warnbg:#3a2a1f;--bar:#6db59e;color-scheme:dark}}
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1c1b19;--ink2:#67645e;--line:#e3e0da;--acc:#2b6a59;--acc2:#e5efea;--warn:#9a4a16;--warnbg:#fbece0;--bar:#2b6a59;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17}
+:root[data-theme=dark]{--bg:#141413;--card:#1e1e1c;--ink:#eceae5;--ink2:#a19e95;--line:#34332f;--acc:#7cc4ad;--acc2:#22302b;--warn:#eba475;--warnbg:#3a2a1f;--bar:#6db59e;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141413;--card:#1e1e1c;--ink:#eceae5;--ink2:#a19e95;--line:#34332f;--acc:#7cc4ad;--acc2:#22302b;--warn:#eba475;--warnbg:#3a2a1f;--bar:#6db59e;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;color-scheme:dark}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font:15px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
@@ -81,6 +81,13 @@ nav button.on{color:var(--acc);background:var(--acc2);font-weight:700}
 .check input{width:20px;height:20px}
 #toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:14px;z-index:30;display:none;max-width:90%}
 .hide{display:none!important}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font-size:10px;fill:var(--ink2)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.tip{font-size:13px;margin-top:6px;min-height:18px}
+.tip b{font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -120,6 +127,7 @@ const newId = () => Date.now().toString(36) + (idc++).toString(36);
 function load(){
   try { const r = localStorage.getItem(KEY); if (r) S = Object.assign(S, JSON.parse(r)); }
   catch(e){ storageOK = false; }
+  S.ui = Object.assign({tFrom:'', tTo:'', tCats:[]}, S.ui || {});
   if (!S.cats.length) S.cats = DEFAULT_CATS.map(n => ({name:n, spend:!NONSPEND.includes(n)}));
 }
 let dataVer = 0, saveTimer = null;
@@ -715,33 +723,108 @@ function bulkChange(){
     });
 }
 
+function trendMonths(){
+  const ui = S.ui || {};
+  return agg().months.slice().reverse().filter(m => (!ui.tFrom || m >= ui.tFrom) && (!ui.tTo || m <= ui.tTo));
+}
 function pivot(){
-  const A = agg(); const ms = A.months.slice().reverse();
+  const A = agg(); const ms = trendMonths();
   const cats = {};
   for (const m of ms) for (const [c, e] of Object.entries(A.by[m])){ if (!isSpend(c)) continue; (cats[c] || (cats[c] = {}))[m] = -e.net; }
   const rows = Object.entries(cats).map(([c, mv]) => { const tot = ms.reduce((s,m) => s + (mv[m] || 0), 0); return {c, mv, tot, avg: tot / (ms.length || 1)}; }).sort((a,b) => b.tot - a.tot);
   return {ms, rows};
 }
+const SERIES = 6;
 function renderTrends(){
   if (!S.txns.length) return emptyState();
   const {ms, rows} = pivot();
+  const all = agg().months.slice().reverse();
+  const ui = S.ui;
+  const opt = (sel, first) => `<option value="">${first}</option>` + all.map(m => `<option value="${m}" ${m === sel ? 'selected' : ''}>${monthLabel(m)}</option>`).join('');
   const colTot = m => rows.reduce((s,r) => s + (r.mv[m] || 0), 0);
   const allTot = rows.reduce((s,r) => s + r.tot, 0);
-  return `<div class="card"><h2>Spending by month and category</h2>
-    <div class="muted" style="margin-bottom:8px">Average = total ÷ ${ms.length} month${ms.length === 1 ? '' : 's'} with data. A part month pulls averages down.</div>
+  const cats = (ui.tCats || []).filter(c => catNames().includes(c) || c === UN);
+  return `<div class="card">
+    <div class="row"><div class="grow"><label class="muted">From</label><select id="tFrom">${opt(ui.tFrom, 'Earliest')}</select></div>
+    <div class="grow"><label class="muted">To</label><select id="tTo">${opt(ui.tTo, 'Latest')}</select></div></div>
+    <h2 style="margin-top:14px">Monthly spending</h2>
+    <button id="tCatBtn" style="width:100%;text-align:left">${cats.length ? esc(cats.length + ' categor' + (cats.length === 1 ? 'y' : 'ies') + ' ▾') : 'All spending ▾ <span class="muted">(tap to pick categories)</span>'}</button>
+    <div class="chart" id="chart" style="margin-top:8px">${chartSVG(ms, cats)}</div>
+    <div class="legend">${cats.length ? cats.map((c,i) => `<span><i style="background:var(--s${i+1})"></i>${esc(c)}</span>`).join('') : ''}</div>
+    <div class="tip" id="tip"><span class="muted">Tap the chart to see a month's values.</span></div></div>
+  <div class="card"><h2>Spending by month and category</h2>
+    <div class="muted" style="margin-bottom:8px">${ms.length ? monthLabel(ms[0]) + ' – ' + monthLabel(ms[ms.length-1]) + ' · ' : ''}Average = total ÷ ${ms.length} month${ms.length === 1 ? '' : 's'}. A part month pulls averages down.</div>
     <div class="tbl"><table><tr><th>Category</th><th>Avg</th>${ms.map(m => `<th>${monthLabel(m)}</th>`).join('')}</tr>
     ${rows.map(r => `<tr><td>${esc(r.c)}</td><td><b>${money0(r.avg)}</b></td>${ms.map(m => `<td>${r.mv[m] ? money0(r.mv[m]) : '–'}</td>`).join('')}</tr>`).join('')}
     <tr class="tot"><td>Total</td><td>${money0(allTot / (ms.length || 1))}</td>${ms.map(m => `<td>${money0(colTot(m))}</td>`).join('')}</tr></table></div>
     <div class="btns"><button onclick="copyAvg()">Copy averages for Sheets</button><button onclick="copyPivot()">Copy full table</button></div></div>
-    <div class="card"><h2>For AI analysis</h2><div class="muted">Category totals by month only — no descriptions, dates or account details.</div>
+    <div class="card"><h2>For AI analysis</h2><div class="muted">Category totals by month for the months above — no descriptions, dates or account details.</div>
     <div class="btns"><button onclick="copyAI()">Copy summary</button><button onclick="exportSheet('spending-summary.txt', aiSummary(), 'text/plain')">Save as file</button></div></div>`;
+}
+function chartSeries(ms, cats){
+  const A = agg();
+  if (!cats.length) return [{name:'All spending', color:'var(--acc)', vals: ms.map(m => -Object.entries(A.by[m] || {}).filter(([c]) => isSpend(c)).reduce((s,[,e]) => s + e.net, 0))}];
+  return cats.map((c,i) => ({name:c, color:`var(--s${i+1})`, vals: ms.map(m => -(((A.by[m] || {})[c] || {net:0}).net))}));
+}
+function chartSVG(ms, cats){
+  if (!ms.length) return '<div class="muted">No months in range</div>';
+  const ser = chartSeries(ms, cats);
+  const W = 340, H = 170, L = 46, R = 10, T = 10, B = 22;
+  const vals = ser.flatMap(x => x.vals);
+  let max = Math.max(1, ...vals), min = Math.min(0, ...vals);
+  const step = niceStep((max - min) / 3); max = Math.ceil(max / step) * step; min = Math.floor(min / step) * step;
+  const x = i => ms.length === 1 ? L + (W - L - R) / 2 : L + i * (W - L - R) / (ms.length - 1);
+  const y = v => T + (max - v) / (max - min || 1) * (H - T - B);
+  let g = '';
+  for (let v = min; v <= max + 1e-9; v += step) g += `<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L-6}" y="${y(v)+3}" text-anchor="end">${shortMoney(v)}</text>`;
+  const every = Math.ceil(ms.length / 6);
+  ms.forEach((m, i) => { if (i % every === 0 || i === ms.length - 1 && ms.length <= 6) g += `<text x="${x(i)}" y="${H-6}" text-anchor="middle">${MONS[+m.slice(5,7)-1]}${m.slice(5,7) === '01' || i === 0 ? ' ' + m.slice(2,4) : ''}</text>`; });
+  const lines = ser.map(sr => `<polyline fill="none" stroke="${sr.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${sr.vals.map((v,i) => x(i) + ',' + y(v)).join(' ')}"/>` +
+    sr.vals.map((v,i) => `<circle cx="${x(i)}" cy="${y(v)}" r="${ms.length > 18 ? 0 : 3.5}" fill="${sr.color}" stroke="var(--card)" stroke-width="2"/>`).join('')).join('');
+  const colW = ms.length === 1 ? W - L - R : (W - L - R) / (ms.length - 1);
+  const hits = ms.map((m,i) => `<rect data-i="${i}" x="${x(i) - colW/2}" y="${T}" width="${colW}" height="${H - T - B}" fill="transparent"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Monthly spending line chart">${g}<line id="guide" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke="var(--ink2)" stroke-dasharray="3 3" visibility="hidden"/>${lines}${hits}</svg>`;
+}
+function niceStep(raw){ const p = Math.pow(10, Math.floor(Math.log10(raw || 1))); const f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+function shortMoney(v){ const a = Math.abs(v); return (v < 0 ? '-' : '') + '$' + (a >= 1000 ? (a / 1000).toFixed(a % 1000 === 0 ? 0 : 1) + 'k' : Math.round(a)); }
+function wireTrends(){
+  const f = $('#tFrom'), t = $('#tTo'); if (!f) return;
+  const upd = () => { let a = f.value, b = t.value; if (a && b && a > b) [a, b] = [b, a]; S.ui.tFrom = a; S.ui.tTo = b; save(true); render(); };
+  f.onchange = upd; t.onchange = upd;
+  $('#tCatBtn').onclick = pickTrendCats;
+  const svg = $('#chart svg'); if (!svg) return;
+  svg.addEventListener('click', e => {
+    const r = e.target.closest('rect[data-i]'); if (!r) return;
+    const i = +r.dataset.i; const ms = trendMonths(); const cats = (S.ui.tCats || []).filter(c => catNames().includes(c) || c === UN);
+    const ser = chartSeries(ms, cats);
+    const gd = svg.querySelector('#guide'); const cx = +r.getAttribute('x') + +r.getAttribute('width') / 2;
+    gd.setAttribute('x1', cx); gd.setAttribute('x2', cx); gd.setAttribute('visibility', 'visible');
+    $('#tip').innerHTML = `<b>${monthLabel(ms[i])}</b> · ` + ser.map(sr => `${esc(sr.name)} <b>${money0(sr.vals[i])}</b>`).join(' · ');
+  });
+}
+function pickTrendCats(){
+  const {rows} = pivot();
+  const names = [...new Set([...rows.map(r => r.c), ...catNames().filter(isSpend)])];
+  const cur = new Set((S.ui.tCats || []));
+  openSheet(`<h3>Chart categories</h3><div class="muted">Pick up to ${SERIES}. None = all spending as one line.</div>
+    <div id="tcl" style="margin-top:8px">${names.map(n => `<label class="check list-item"><input type="checkbox" value="${esc(n)}" ${cur.has(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>
+    <div class="btns"><button id="tcClear">Clear</button><button id="tcOk" class="pri">Done</button></div>`, s => {
+      const boxes = () => [...s.querySelectorAll('#tcl input')];
+      const lim = () => { const n = boxes().filter(b => b.checked).length; boxes().forEach(b => { if (!b.checked) b.disabled = n >= SERIES; }); };
+      boxes().forEach(b => b.addEventListener('change', () => {
+        if (b.checked){ if (!S.ui.tCats.includes(b.value)) S.ui.tCats.push(b.value); } else S.ui.tCats = S.ui.tCats.filter(x => x !== b.value);
+        lim();
+      })); lim();
+      s.querySelector('#tcClear').onclick = () => { S.ui.tCats = []; boxes().forEach(b => { b.checked = false; b.disabled = false; }); };
+      s.querySelector('#tcOk').onclick = () => { save(true); closeSheet(true); render(); };
+    }, () => { save(true); render(); });
 }
 const r2 = v => (Math.round(v * 100) / 100).toFixed(2);
 function copyAvg(){ const {rows} = pivot(); copyText('Category\tAmount\n' + rows.map(r => r.c + '\t' + Math.round(r.avg)).join('\n')); }
 function pivotTSV(){ const {ms, rows} = pivot(); return 'Category\tAvg\t' + ms.map(monthLabel).join('\t') + '\n' + rows.map(r => [r.c, r2(r.avg), ...ms.map(m => r2(r.mv[m] || 0))].join('\t')).join('\n'); }
 function copyPivot(){ copyText(pivotTSV()); }
 function aiSummary(){
-  const ms = months().slice().reverse();
+  const ms = trendMonths();
   const ns = [...new Set(S.txns.map(t => t.cat))].filter(c => !isSpend(c)).sort();
   let s = `Household spending summary, CAD. Spending shown as positive. ${ms.length ? monthLabel(ms[0]) + ' to ' + monthLabel(ms[ms.length-1]) : ''}.\n\nSPENDING\n` + pivotTSV();
   s += '\n\nNOT SPENDING (net per month, + = money in)\nCategory\t' + ms.map(monthLabel).join('\t') + '\n' +
@@ -902,11 +985,12 @@ function go(t){ blurAll(); tab = t; F.selecting = false; F.sel.clear(); document
 function goCat(c){ F.cat = c; F.q = ''; F.limit = PAGE; go('txns'); }
 function setMonth(m){ F.month = m; render(); toTop(); }
 function render(){
+  S.ui = Object.assign({tFrom:'', tTo:'', tCats:[]}, S.ui || {});
   renderMonthSelect();
   const m = $('#main');
   if (tab === 'summary') m.innerHTML = renderSummary();
   else if (tab === 'txns'){ m.innerHTML = renderTxns(); wireTxns(); }
-  else if (tab === 'trends') m.innerHTML = renderTrends();
+  else if (tab === 'trends'){ m.innerHTML = renderTrends(); wireTrends(); }
   else if (tab === 'rules'){ m.innerHTML = renderRules(); wireRules(); }
   else m.innerHTML = renderSetup();
 }
