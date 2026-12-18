@@ -106,8 +106,7 @@ nav button.on{color:var(--acc);background:var(--acc2);font-weight:700}
   <button data-tab="rules"><svg viewBox="0 0 24 24"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg><span>Rules</span></button>
   <button data-tab="setup"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Setup</span></button>
 </nav>
-<input type="file" id="fileIn" multiple accept=".csv,text/csv,text/plain,text/comma-separated-values" class="hide">
-<input type="file" id="backupIn" accept=".json,application/json,text/plain" class="hide">
+<input type="file" id="fileIn" multiple accept=".csv,.json,text/csv,application/json,text/plain,text/comma-separated-values" class="hide">
 <div id="toast"></div>
 <script>
 "use strict";
@@ -120,7 +119,8 @@ const UN = 'Uncategorized';
 const SOURCES = ['CIBC','Scotia','Simplii','PC'];
 const NONSPEND = ['Income','Card Payment','Internal Transfer','Cash Back'];
 const DEFAULT_CATS = ['Rent','Car Payment','Tax Debt Repayment','Insurance','Telecom','Utilities','Gym','Family Help','Dining','Groceries','Gas & Fuel','Car Maintenance','Shopping','Home','Transport','Sports & Rec','Health','Subscriptions','Cannabis','Cash Withdrawal','Bank Fees','Travel','Professional/Legal','Income','Card Payment','Internal Transfer','Cash Back'];
-let S = {txns:[], rules:[], cats:[], formats:{}, files:[], rulesDirty:false, backupDirty:false};
+const EMPTY = () => ({txns:[], rules:[], cats:[], formats:{}, files:[], edits:{}, cfgSnap:null});
+let S = EMPTY();
 let storageOK = true;
 let tab = 'summary';
 const F = {month:'all', q:'', cat:'', src:'', selecting:false, sel:new Set(), limit:60, rq:''};
@@ -131,12 +131,18 @@ function load(){
   try { const r = localStorage.getItem(KEY); if (r) S = Object.assign(S, JSON.parse(r)); }
   catch(e){ storageOK = false; }
   S.ui = Object.assign({tFrom:'', tTo:'', tCats:[], sort:'new'}, S.ui || {});
+  if (!S.edits) S.edits = {};
+  // migrate older versions: hand-set categories become edits
+  for (const t of S.txns) if (t.how === 'manual' && !(txKey(t) in S.edits)) S.edits[txKey(t)] = t.cat;
+  delete S.rulesDirty; delete S.backupDirty;
   if (!S.cats.length) S.cats = DEFAULT_CATS.map(n => ({name:n, spend:!NONSPEND.includes(n)}));
 }
 let dataVer = 0, saveTimer = null;
-function save(clean){
+function txKey(t){ return t.date + '|' + Number(t.amt).toFixed(2) + '|' + t.src + '|' + cleanDesc(t.desc); }
+function configCore(){ return JSON.stringify({rules:S.rules, cats:S.cats, edits:S.edits, formats:S.formats}); }
+function isDirty(){ return S.cfgSnap !== configCore() && (S.rules.length > 0 || Object.keys(S.edits).length > 0); }
+function save(){
   dataVer++;
-  if (!clean) S.backupDirty = true;
   clearTimeout(saveTimer); saveTimer = setTimeout(writeNow, 400);
 }
 function writeNow(){
@@ -359,7 +365,7 @@ function upsertRule(keyword, category, source){
   keyword = keyword.trim().toLowerCase(); source = source || '';
   let r = S.rules.find(x => x.keyword === keyword && (x.source || '') === source);
   if (r) r.category = category; else { r = {keyword, category, source}; S.rules.push(r); }
-  S.rulesDirty = true; return r;
+  return r;
 }
 
 // ---------- sheets (modal) ----------
@@ -409,7 +415,7 @@ function srcSelectHTML(id, current, anyLabel){
 
 // ---------- category change + rule prompts ----------
 function setCategory(txns, cat){
-  for (const t of txns){ t.cat = cat; t.how = 'manual'; }
+  for (const t of txns){ t.cat = cat; t.how = 'manual'; S.edits[txKey(t)] = cat; }
   save(); render();
   askRule(txns, cat);
 }
@@ -462,15 +468,58 @@ function reviewPast(rule, skip){
 async function handleFiles(files){
   const list = [...files]; if (!list.length) return;
   const texts = await Promise.all(list.map(f => f.text().then(t => ({name:f.name, text:t}))));
-  // mapping first so new statements get categorized
-  texts.sort((a,b) => (isMapping(b.text) ? 1 : 0) - (isMapping(a.text) ? 1 : 0));
+  const rank = ft => isJSON(ft) ? 0 : isMapping(ft.text) ? 1 : 2;
+  texts.sort((a,b) => rank(a) - rank(b));
   for (const ft of texts){
     try {
-      if (isMapping(ft.text)) await importMapping(ft);
+      if (isJSON(ft)) await importJSON(ft);
+      else if (isMapping(ft.text)) await importMapping(ft);
       else await importStatement(ft);
     } catch(e){ toast('Could not read ' + ft.name); console.error(e); }
   }
   save(); render();
+}
+function isJSON(ft){ return /\.json$/i.test(ft.name) || /^\s*\{/.test(ft.text); }
+// config file (or an old backup) sets rules, categories, edits and layouts
+async function importJSON(ft){
+  let d; try { d = JSON.parse(ft.text); } catch(e){ toast(ft.name + ' is not valid'); return; }
+  let cfg;
+  if (d.type === 'spending-config') cfg = d;
+  else if (Array.isArray(d.txns) && Array.isArray(d.rules)){   // old spending-backup.json
+    const edits = {}; for (const t of d.txns) if (t.how === 'manual') edits[txKey(t)] = t.cat;
+    cfg = {rules:d.rules, cats:d.cats || [], edits, formats:d.formats || {}, ui:d.ui};
+  } else { toast(ft.name + ' is not a config file'); return; }
+  if (isDirty() && !await confirmSheet('Load ' + ft.name + '?', 'The app has changes not saved to a config file. Loading replaces its rules, categories and edits with the file.', 'Load file', true)) return;
+  S.rules = (cfg.rules || []).map(r => ({keyword:String(r.keyword).toLowerCase(), category:r.category, source:normSrc(r.source || '')}));
+  S.cats = (cfg.cats || []).map(c => ({name:c.name, spend:c.spend !== false}));
+  S.edits = Array.isArray(cfg.edits) ? Object.fromEntries(cfg.edits.map(e => [e.date + '|' + Number(e.amount).toFixed(2) + '|' + e.account + '|' + e.description, e.category])) : (cfg.edits || {});
+  S.formats = cfg.formats || {};
+  if (cfg.ui) S.ui = Object.assign(S.ui || {}, cfg.ui);
+  for (const r of S.rules) r.category = canonCat(r.category);
+  for (const c of Object.values(S.edits)) canonCat(c);
+  reapplyAll();
+  S.cfgSnap = configCore();
+  toast(`Loaded ${ft.name}: ${S.rules.length} rules, ${S.cats.length} categories, ${Object.keys(S.edits).length} edits`);
+}
+// config decides: hand edits first, then rules, else Uncategorized
+function reapplyAll(){
+  for (const t of S.txns){
+    const ed = S.edits[txKey(t)];
+    if (ed !== undefined){ t.cat = canonCat(ed); t.how = 'manual'; continue; }
+    const r = bestRule(t.desc, t.src);
+    t.cat = r ? r.category : UN; t.how = r ? 'rule' : 'none';
+  }
+}
+function buildConfig(){
+  return {type:'spending-config', version:1, savedAt:new Date().toISOString(),
+    rules:[...S.rules].sort((a,b) => a.category.localeCompare(b.category) || a.keyword.localeCompare(b.keyword)),
+    cats:S.cats,
+    edits:Object.entries(S.edits).map(([k, cat]) => { const [date, amount, account, ...d] = k.split('|'); return {date, amount:+amount, account, description:d.join('|'), category:cat}; }),
+    formats:S.formats, ui:S.ui};
+}
+function saveConfig(){
+  const txt = JSON.stringify(buildConfig(), null, 1);
+  exportSheet('spending-config.json', txt, 'application/json', () => { S.cfgSnap = configCore(); save(); render(); });
 }
 function isMapping(text){ const l = text.replace(/^\uFEFF/,'').split(/\r?\n/,1)[0].toLowerCase().replace(/\s/g,''); return l.startsWith('keyword,category'); }
 async function importMapping(ft){
@@ -486,12 +535,12 @@ async function importMapping(ft){
   if (same){ toast('mapping.csv already loaded'); return; }
   if (S.rules.length){
     const ok = await confirmSheet('Load ' + ft.name + '?',
-      `The app has ${S.rules.length} rules${S.rulesDirty ? ', <b>including changes not yet exported</b>' : ''}. The file has ${rules.length}. Replace the app's rules with the file?`,
-      'Replace with file', S.rulesDirty);
+      `The app has ${S.rules.length} rules${isDirty() ? ', <b>including changes not saved to the config</b>' : ''}. The file has ${rules.length}. Replace the app's rules with the file?`,
+      'Replace with file', isDirty());
     if (!ok){ toast('Kept app rules'); return; }
   }
   rules.forEach(r => r.category = canonCat(r.category));
-  S.rules = rules.filter(r => r.category !== UN); S.rulesDirty = false;
+  S.rules = rules.filter(r => r.category !== UN);
   const n = applyRulesToUncategorized();
   toast(`Loaded ${S.rules.length} rules` + (n ? `, categorized ${n}` : ''));
 }
@@ -528,14 +577,15 @@ async function importStatement(ft){
     built = buildRows(a.data, fmt.f, fmt.src, ft.name);
   }
   // de-duplicate against what's stored (handles re-imports and overlapping statements; keeps repeats inside one file)
-  const key = t => t.date + '|' + t.amt.toFixed(2) + '|' + t.src + '|' + cleanDesc(t.desc);
+  const key = txKey;
   const have = new Map(); for (const t of S.txns){ const k = key(t); have.set(k, (have.get(k) || 0) + 1); }
   let added = 0, dup = 0;
   for (const t of built){
     const k = key(t);
     if (have.get(k) > 0){ have.set(k, have.get(k) - 1); dup++; continue; }
-    const r = bestRule(t.desc, t.src);
-    S.txns.push({id:newId(), ...t, cat: r ? r.category : UN, how: r ? 'rule' : 'none'});
+    const ed = S.edits[k];
+    const r = ed === undefined ? bestRule(t.desc, t.src) : null;
+    S.txns.push({id:newId(), ...t, cat: ed !== undefined ? canonCat(ed) : r ? r.category : UN, how: ed !== undefined ? 'manual' : r ? 'rule' : 'none'});
     added++;
   }
   const fe = S.files.find(x => x.name === ft.name);
@@ -605,11 +655,11 @@ function renderMonthSelect(){
 
 function emptyState(){
   return `<div class="card"><h2>Get started</h2>
-    <p>Load <b>mapping.csv</b> and your bank CSV statements from your Statements folder. You can pick several files at once.</p>
+    <p>Load <b>spending-config.json</b> and your bank CSV statements. You can pick several files at once.</p>
     <button class="pri" onclick="pickFiles()">Load files</button>
     ${storageNote()}</div>`;
 }
-function storageNote(){ return storageOK ? '' : `<p class="banner" style="cursor:default">This browser isn't keeping saved data. Export a backup before closing.</p>`; }
+function storageNote(){ return storageOK ? '' : `<p class="banner" style="cursor:default">This browser isn't keeping saved data. Save your config before closing.</p>`; }
 
 function renderSummary(){
   if (!S.txns.length) return emptyState();
@@ -623,8 +673,7 @@ function renderSummary(){
   const nMonths = F.month === 'all' ? months().length : 1;
   let h = storageNote();
   if (unN) h += `<div class="banner" onclick="goCat('${UN}')">${unN} uncategorized transaction${unN === 1 ? '' : 's'} — tap to sort</div>`;
-  if (S.rulesDirty) h += `<div class="banner" onclick="go('setup')">Rules changed — export mapping.csv to keep them</div>`;
-  else if (S.backupDirty) h += `<div class="banner" onclick="go('setup')">Edits not backed up — tap to export backup</div>`;
+  if (isDirty()) h += `<div class="banner" onclick="saveConfig()">Changes not saved to config — tap to save</div>`;
   h += `<div class="card"><div class="kpis">
     <div class="kpi"><div class="v">${money0(spent)}</div><div class="l">Spent</div></div>
     <div class="kpi"><div class="v">${money0(income)}</div><div class="l">Income</div></div>
@@ -719,7 +768,7 @@ function wireTxns(){
   q.addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(() => { F.q = q.value; F.limit = PAGE; renderTxList(); }, 250); });
   $('#fc').onchange = e => { F.cat = e.target.value; F.limit = PAGE; renderTxList(); };
   $('#fs').onchange = e => { F.src = e.target.value; F.limit = PAGE; renderTxList(); };
-  $('#fsort').onchange = e => { S.ui.sort = e.target.value; save(true); F.limit = PAGE; renderTxList(); };
+  $('#fsort').onchange = e => { S.ui.sort = e.target.value; save(); F.limit = PAGE; renderTxList(); };
   $('#txlist').onclick = e => {
     const el = e.target.closest('.tx[data-id]'); if (!el) return;
     blurAll(); const id = el.dataset.id;
@@ -821,7 +870,7 @@ function niceStep(raw){ const p = Math.pow(10, Math.floor(Math.log10(raw || 1)))
 function shortMoney(v){ const a = Math.abs(v); return (v < 0 ? '-' : '') + '$' + (a >= 1000 ? (a / 1000).toFixed(a % 1000 === 0 ? 0 : 1) + 'k' : Math.round(a)); }
 function wireTrends(){
   const f = $('#tFrom'), t = $('#tTo'); if (!f) return;
-  const upd = () => { let a = f.value, b = t.value; if (a && b && a > b) [a, b] = [b, a]; S.ui.tFrom = a; S.ui.tTo = b; save(true); render(); };
+  const upd = () => { let a = f.value, b = t.value; if (a && b && a > b) [a, b] = [b, a]; S.ui.tFrom = a; S.ui.tTo = b; save(); render(); };
   f.onchange = upd; t.onchange = upd;
   $('#tCatBtn').onclick = pickTrendCats;
   const svg = $('#chart svg'); if (!svg) return;
@@ -848,8 +897,8 @@ function pickTrendCats(){
         lim();
       })); lim();
       s.querySelector('#tcClear').onclick = () => { S.ui.tCats = []; boxes().forEach(b => { b.checked = false; b.disabled = false; }); };
-      s.querySelector('#tcOk').onclick = () => { save(true); closeSheet(true); render(); };
-    }, () => { save(true); render(); });
+      s.querySelector('#tcOk').onclick = () => { save(); closeSheet(true); render(); };
+    }, () => { save(); render(); });
 }
 const r2 = v => (Math.round(v * 100) / 100).toFixed(2);
 function copyAvg(){ const {rows} = pivot(); copyText('Category\tAmount\n' + rows.map(r => r.c + '\t' + Math.round(r.avg)).join('\n')); }
@@ -872,7 +921,7 @@ function renderRules(){
     .sort((a,b) => a.category.localeCompare(b.category) || a.keyword.localeCompare(b.keyword));
   let h = `<div class="filters"><input class="full" type="search" id="rq" placeholder="Search rules or categories" value="${esc(F.rq)}" autocapitalize="off"></div>
     <div class="selbar"><span class="grow muted">${list.length} of ${S.rules.length} rules · longest matching keyword wins</span><button class="pri" onclick="editRule(-1)">Add rule</button></div>`;
-  if (S.rulesDirty) h += `<div class="banner" onclick="exportMapping()">Rules changed — tap to export mapping.csv</div>`;
+  if (isDirty()) h += `<div class="banner" onclick="saveConfig()">Changes not saved to config — tap to save</div>`;
   h += `<div class="card">${list.map(r => `<div class="list-item" style="cursor:pointer" onclick="editRule(${S.rules.indexOf(r)})"><div class="grow"><b>${esc(r.keyword)}</b>${r.source ? ` <span class="muted">· ${esc(r.source)} only</span>` : ''}</div><span class="chip">${esc(r.category)}</span></div>`).join('') || '<div class="muted">No rules. Load mapping.csv in Setup.</div>'}</div>`;
   return h;
 }
@@ -894,7 +943,7 @@ function editRule(i){
         s.querySelector('#ecount').textContent = k ? `Text appears in ${n} transaction${n === 1 ? '' : 's'}.` : ''; };
       s.querySelector('#ek').addEventListener('input', upd); s.querySelector('#es').addEventListener('change', upd); upd();
       s.querySelector('#eNo').onclick = () => closeSheet(true);
-      if (i >= 0) s.querySelector('#eDel').onclick = () => { S.rules.splice(i, 1); S.rulesDirty = true; save(); closeSheet(true); render(); toast('Rule deleted — past transactions unchanged'); };
+      if (i >= 0) s.querySelector('#eDel').onclick = () => { S.rules.splice(i, 1); save(); closeSheet(true); render(); toast('Rule deleted — past transactions unchanged'); };
       s.querySelector('#eOk').onclick = () => {
         const k = s.querySelector('#ek').value.trim().toLowerCase(); const c = readCat(s, 'erc'); const src = s.querySelector('#es').value;
         if (!k){ toast('Enter a keyword'); return; } if (!c){ toast('Name the new category'); return; }
@@ -902,7 +951,7 @@ function editRule(i){
         if (clash >= 0){ toast('That keyword already has a rule'); return; }
         let rule;
         if (i >= 0){ rule = S.rules[i]; rule.keyword = k; rule.category = c; rule.source = src; } else { rule = {keyword:k, category:c, source:src}; S.rules.push(rule); }
-        S.rulesDirty = true; applyRulesToUncategorized(); save(); closeSheet(true); render(); toast('Rule saved');
+        applyRulesToUncategorized(); save(); closeSheet(true); render(); toast('Rule saved');
         reviewPast(rule);
       };
     });
@@ -915,31 +964,31 @@ function renderSetup(){
   let theme = 'auto'; try { theme = localStorage.getItem(THEME_KEY) || 'auto'; } catch(e){}
   h += `<div class="card"><h2>Appearance</h2><select id="theme" onchange="setTheme(this.value)">${['auto','light','dark'].map(t => `<option value="${t}" ${t === theme ? 'selected' : ''}>${t === 'auto' ? 'Auto (follow phone)' : t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></div>`;
   h += `<div class="card"><h2>Files</h2>
-    <div class="muted">Pick mapping.csv and statement CSVs from your Statements folder. Duplicates are skipped.</div>
+    <div class="muted">Pick spending-config.json and your statement CSVs. Duplicates are skipped.</div>
     <div class="btns"><button class="pri" onclick="pickFiles()">Load files</button></div>
     <div class="muted" style="margin-top:8px">${Object.keys(S.formats).length ? 'File layouts remembered — files from known banks import without asking. ' : ''}<button class="link" onclick="forgetFormats()">Forget file layouts</button></div>
     ${S.files.length ? `<div style="margin-top:10px">${S.files.map((f, i) => `<div class="list-item"><div class="grow">${esc(f.name)}<div class="muted">${f.rows} rows · ${f.at}</div></div><button class="link danger" onclick="removeFile(${i})">Remove</button></div>`).join('')}</div>` : ''}</div>`;
-  h += `<div class="card"><h2>Mapping</h2><div>${S.rules.length} rules${S.rulesDirty ? ' · <b>changes not exported</b>' : ''}</div>
-    <div class="muted">Export saves a new mapping.csv. Replace the old one in your folder with it.</div>
-    <div class="btns"><button class="pri" onclick="exportMapping()">Export mapping.csv</button></div></div>`;
+  h += `<div class="card"><h2>Config file</h2>
+    <div>${S.rules.length} rules · ${S.cats.length} categories · ${Object.keys(S.edits).length} hand edits${isDirty() ? ' · <b>changes not saved</b>' : ' · saved'}</div>
+    <div class="muted">spending-config.json holds your rules, categories (merges, renames, Not spending) and hand-set categories. Load it with your statements; save it after changes and Replace the old one.</div>
+    <div class="btns"><button class="pri" onclick="saveConfig()">Save config</button></div>
+    <div class="btns"><button onclick="copyText(mappingCSV())">Copy rules as CSV (for Claude)</button></div></div>`;
   h += `<div class="card"><h2>Categories</h2>
     <div class="row"><input type="text" id="newCat" placeholder="New category name" class="grow"><button onclick="addCat()">Add</button></div>
     <div style="margin-top:8px">${S.cats.slice().sort((a,b) => (b.spend - a.spend) || a.name.localeCompare(b.name)).map(c => `
       <div class="list-item"><div class="grow"><div>${esc(c.name)}</div><div class="muted">${counts[c.name] || 0} transactions · ${ruleCounts[c.name] || 0} rules</div>
       <label class="check" style="margin-top:4px;font-size:13px"><input type="checkbox" ${c.spend ? '' : 'checked'} onchange="toggleSpend(${esc(JSON.stringify(c.name))}, !this.checked)"> Not spending</label></div>
       <button class="link" onclick="renameCat(${esc(JSON.stringify(c.name))})">Rename</button><button class="link" onclick="mergeCat(${esc(JSON.stringify(c.name))})">Merge</button><button class="link danger" onclick="deleteCat(${esc(JSON.stringify(c.name))})">Delete</button></div>`).join('')}</div></div>`;
-  h += `<div class="card"><h2>Backup</h2><div class="muted">Everything (transactions, your category edits, rules, categories) in one file: spending-backup.json. iPhone can clear the app's saved data if unused for about a week — this file is the real copy.</div>
-    <div style="margin-top:6px">${S.backupDirty ? '<b>Edits not backed up</b> · ' : 'Backed up · '}<span class="muted">saved data ${storageSize()}</span></div>
-    <div class="btns"><button onclick="exportBackup()">Export backup</button><button onclick="$('#backupIn').click()">Restore backup</button></div>
+  h += `<div class="card"><h2>Data</h2><div class="muted">Saved in this app: ${storageSize()}. Transactions come from your statement files; reload them any time.</div>
     <div class="btns"><button class="danger" onclick="clearAll()">Clear all data</button></div></div>`;
   return h;
 }
 function storageSize(){ if (saveTimer) writeNow(); let n = 0; try { n = (localStorage.getItem(KEY) || '').length; } catch(e){} return (n / 1024 / 1024).toFixed(2) + ' MB of ~5 MB'; }
 function setTheme(t){ try { localStorage.setItem(THEME_KEY, t); } catch(e){} applyTheme(t); }
-function forgetFormats(){ S.formats = {}; save(true); render(); toast('Layouts forgotten — next import will ask'); }
+function forgetFormats(){ S.formats = {}; save(); render(); toast('Layouts forgotten — next import will ask'); }
 function addCat(){ const v = $('#newCat').value.trim(); if (!v) return; if (S.cats.some(c => c.name.toLowerCase() === v.toLowerCase())){ toast('Already exists'); return; } S.cats.push({name:v, spend:true}); save(); render(); toast('Added ' + v); }
 function toggleSpend(name, spend){ const c = S.cats.find(c => c.name === name); if (c){ c.spend = spend; save(); toast(name + (spend ? ' counts as spending' : ' not counted as spending')); } }
-function moveCat(from, to){ for (const t of S.txns) if (t.cat === from) t.cat = to; for (const r of S.rules) if (r.category === from) r.category = to; S.rulesDirty = true; }
+function moveCat(from, to){ for (const t of S.txns) if (t.cat === from) t.cat = to; for (const r of S.rules) if (r.category === from) r.category = to; for (const k in S.edits) if (S.edits[k] === from) S.edits[k] = to; }
 function renameCat(name){
   openSheet(`<h3>Rename ${esc(name)}</h3><input type="text" id="rn" value="${esc(name)}"><div class="btns"><button id="rnNo">Cancel</button><button id="rnOk" class="pri">Rename</button></div>`, s => {
     s.querySelector('#rnNo').onclick = () => closeSheet(true);
@@ -961,7 +1010,7 @@ async function deleteCat(name){
   const tn = S.txns.filter(t => t.cat === name).length, rn = S.rules.filter(r => r.category === name).length;
   if (!await confirmSheet('Delete ' + name + '?', `${tn} transaction${tn === 1 ? '' : 's'} become Uncategorized and ${rn} rule${rn === 1 ? '' : 's'} are removed. To keep them, use Merge instead.`, 'Delete', true)) return;
   for (const t of S.txns) if (t.cat === name){ t.cat = UN; t.how = 'none'; }
-  S.rules = S.rules.filter(r => r.category !== name); S.cats = S.cats.filter(c => c.name !== name); if (rn) S.rulesDirty = true;
+  S.rules = S.rules.filter(r => r.category !== name); S.cats = S.cats.filter(c => c.name !== name); for (const k in S.edits) if (S.edits[k] === name) delete S.edits[k];
   if (F.cat === name) F.cat = ''; save(); render(); toast('Deleted');
 }
 async function removeFile(i){
@@ -970,13 +1019,11 @@ async function removeFile(i){
   S.txns = S.txns.filter(t => t.file !== f.name); S.files.splice(i, 1); save(); render();
 }
 async function clearAll(){
-  if (!await confirmSheet('Clear all data?', 'Removes all transactions, rules and categories from the app. Your files in the folder are not touched. Export a backup first if unsure.', 'Clear everything', true)) return;
-  S = {txns:[], rules:[], cats:[], formats:{}, files:[], rulesDirty:false, backupDirty:false}; load(); save(); render(); toast('Cleared');
+  if (!await confirmSheet('Clear all data?', 'Removes all transactions, rules and categories from the app. Your files in the folder are not touched. Save your config first if unsure.', 'Clear everything', true)) return;
+  S = EMPTY(); try { localStorage.removeItem(KEY); } catch(e){} load(); save(); render(); toast('Cleared');
 }
 
 // ---------- export / copy ----------
-function exportMapping(){ exportSheet('mapping.csv', mappingCSV(), 'text/csv', () => { S.rulesDirty = false; save(true); render(); }); }
-function exportBackup(){ exportSheet('spending-backup.json', JSON.stringify(S), 'application/json', () => { S.backupDirty = false; save(true); render(); }); }
 function exportSheet(name, text, type, onDone){
   openSheet(`<h3>Save ${esc(name)}</h3>
     <div class="muted">Tap Save, then <b>Save to Files</b> → your Statements folder → <b>Replace</b>. Same folder and same name, or iPhone makes a copy.</div>
@@ -1000,15 +1047,6 @@ function copyText(text){
     let ok = false; try { ok = document.execCommand('copy'); } catch(e){} ta.remove(); toast(ok ? 'Copied' : 'Copy failed'); };
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => toast('Copied'), fallback); else fallback();
 }
-async function restoreBackup(file){
-  try {
-    const d = JSON.parse(await file.text());
-    if (!Array.isArray(d.txns) || !Array.isArray(d.rules)){ toast('Not a backup file'); return; }
-    if (!await confirmSheet('Restore backup?', `Replaces everything in the app with ${d.txns.length} transactions and ${d.rules.length} rules from ${esc(file.name)}.`, 'Restore', true)) return;
-    S = Object.assign({txns:[], rules:[], cats:[], formats:{}, files:[], rulesDirty:false}, d); save(); render(); toast('Restored');
-  } catch(e){ toast('Could not read backup'); }
-}
-
 // ---------- navigation ----------
 function pickFiles(){ $('#fileIn').click(); }
 function toTop(){
@@ -1031,7 +1069,6 @@ function render(){
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
 $('#month').onchange = e => { F.month = e.target.value; F.limit = PAGE; render(); };
 $('#fileIn').onchange = e => { handleFiles(e.target.files); e.target.value = ''; };
-$('#backupIn').onchange = e => { if (e.target.files[0]) restoreBackup(e.target.files[0]); e.target.value = ''; };
 load(); render();
 </script>
 </body>
