@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Spending">
+<meta name="theme-color" content="#141413">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Spending</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1c1b19;--ink2:#67645e;--line:#e3e0da;--acc:#2b6a59;--acc2:#e5efea;--warn:#9a4a16;--warnbg:#fbece0;--bar:#2b6a59}
+:root[data-theme=dark]{--bg:#141413;--card:#1e1e1c;--ink:#eceae5;--ink2:#a19e95;--line:#34332f;--acc:#7cc4ad;--acc2:#22302b;--warn:#eba475;--warnbg:#3a2a1f;--bar:#6db59e;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141413;--card:#1e1e1c;--ink:#eceae5;--ink2:#a19e95;--line:#34332f;--acc:#7cc4ad;--acc2:#22302b;--warn:#eba475;--warnbg:#3a2a1f;--bar:#6db59e;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:15px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
+header h1{font-size:18px;margin:0;flex:1}
+select,input,button,textarea{font:inherit;color:inherit}
+select,input,textarea{font-size:16px}
+select,input[type=text],input[type=search]{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-height:38px;max-width:100%;width:100%}
+button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button.pri{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:600}
+button.danger{color:var(--warn)}
+button.link{border:0;background:none;color:var(--acc);padding:4px 2px;min-height:0}
+button:disabled{opacity:.45}
+main{padding:12px 14px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.card h2{font-size:12px;margin:0 0 8px;color:var(--ink2);font-weight:650;text-transform:uppercase;letter-spacing:.05em}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi .v{font-size:19px;font-weight:650;font-variant-numeric:tabular-nums}
+.kpi .l{font-size:12px;color:var(--ink2)}
+.row{display:flex;align-items:center;gap:8px}
+.wrap{flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.bar-row{padding:7px 0;cursor:pointer}
+.bar-row .top{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.fill{height:8px;margin-top:4px;background:var(--bar);border-radius:0 4px 4px 0;min-width:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.muted{color:var(--ink2);font-size:13px}
+.banner{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px;margin-bottom:12px;cursor:pointer;font-weight:550}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav{padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:4px}
+nav button{flex:1;border:0;border-radius:12px;background:none;padding:6px 2px;min-height:52px;font-size:11px;color:var(--ink2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--acc);background:var(--acc2);font-weight:700}
+.tx{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:flex-start;cursor:pointer}
+.tx:last-child{border-bottom:0}
+.tx input[type=checkbox]{width:22px;height:22px;margin-top:2px}
+.tx .d{font-size:14px;word-break:break-word}
+.tx .m{font-size:12px;color:var(--ink2)}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--acc2);color:var(--acc);margin-top:3px}
+.chip.un{background:var(--warnbg);color:var(--warn)}
+.chip.man::after{content:" · set by you";opacity:.8}
+.pos{color:var(--acc)}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.filters .full{grid-column:1/-1}
+.selbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 10px;font-size:17px}
+.sheet label{display:block;font-size:13px;color:var(--ink2);margin:10px 0 4px}
+.btns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.btns button{flex:1}
+.prev{overflow-x:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px}
+.prev table{border-collapse:collapse;font-size:12px}
+.prev td,.prev th{padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.tbl{overflow-x:auto}
+.tbl table{border-collapse:collapse;font-size:13px}
+.tbl th,.tbl td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tbl th:first-child,.tbl td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+.tbl tr.tot td{font-weight:700}
+.tbl th{color:var(--ink2);font-weight:600}
+.list-item{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.list-item:last-child{border-bottom:0}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)}
+.check input{width:20px;height:20px}
+#toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:14px;z-index:30;display:none;max-width:90%}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Spending</h1>
+  <select id="month" aria-label="Month" style="width:auto;max-width:48%"></select>
+</header>
+<main id="main"></main>
+<nav id="nav">
+  <button data-tab="summary" class="on"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Summary</span></button>
+  <button data-tab="txns"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Transactions</span></button>
+  <button data-tab="trends"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Trends</span></button>
+  <button data-tab="rules"><svg viewBox="0 0 24 24"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg><span>Rules</span></button>
+  <button data-tab="setup"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Setup</span></button>
+</nav>
+<input type="file" id="fileIn" multiple accept=".csv,text/csv,text/plain,text/comma-separated-values" class="hide">
+<input type="file" id="backupIn" accept=".json,application/json,text/plain" class="hide">
+<div id="toast"></div>
+<script>
+"use strict";
+const THEME_KEY = 'spendapp.theme';
+function applyTheme(t){ if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
+try { applyTheme(localStorage.getItem(THEME_KEY) || 'auto'); } catch(e){}
+// ---------- constants & state ----------
+const KEY = 'spendapp.v1';
+const UN = 'Uncategorized';
+const SOURCES = ['CIBC','Scotia','Simplii','PC'];
+const NONSPEND = ['Income','Card Payment','Internal Transfer','Cash Back'];
+const DEFAULT_CATS = ['Rent','Car Payment','Tax Debt Repayment','Insurance','Telecom','Utilities','Gym','Family Help','Dining','Groceries','Gas & Fuel','Car Maintenance','Shopping','Home','Transport','Sports & Rec','Health','Subscriptions','Cannabis','Cash Withdrawal','Bank Fees','Travel','Professional/Legal','Income','Card Payment','Internal Transfer','Cash Back'];
+let S = {txns:[], rules:[], cats:[], formats:{}, files:[], rulesDirty:false, backupDirty:false};
+let storageOK = true;
+let tab = 'summary';
+const F = {month:'all', q:'', cat:'', src:'', selecting:false, sel:new Set(), limit:60, rq:''};
+let idc = 0;
+const newId = () => Date.now().toString(36) + (idc++).toString(36);
+
+function load(){
+  try { const r = localStorage.getItem(KEY); if (r) S = Object.assign(S, JSON.parse(r)); }
+  catch(e){ storageOK = false; }
+  if (!S.cats.length) S.cats = DEFAULT_CATS.map(n => ({name:n, spend:!NONSPEND.includes(n)}));
+}
+let dataVer = 0, saveTimer = null;
+function save(clean){
+  dataVer++;
+  if (!clean) S.backupDirty = true;
+  clearTimeout(saveTimer); saveTimer = setTimeout(writeNow, 400);
+}
+function writeNow(){
+  clearTimeout(saveTimer); saveTimer = null;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); storageOK = true; }
+  catch(e){ storageOK = false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && saveTimer) writeNow(); });
+window.addEventListener('pagehide', () => { if (saveTimer) writeNow(); });
+
+// totals per month and category, computed once per data change
+let aggCache = null, aggVer = -1;
+function agg(){
+  if (aggVer === dataVer && aggCache) return aggCache;
+  const by = {};
+  for (const t of S.txns){
+    const m = t.date.slice(0,7); const mc = by[m] || (by[m] = {});
+    const e = mc[t.cat] || (mc[t.cat] = {net:0, inn:0, out:0, n:0});
+    e.net += t.amt; if (t.amt > 0) e.inn += t.amt; else e.out -= t.amt; e.n++;
+  }
+  aggCache = {by, months: Object.keys(by).sort().reverse()}; aggVer = dataVer;
+  return aggCache;
+}
+function catTotals(month){
+  const a = agg(); const ms = month === 'all' ? a.months : [month]; const r = {};
+  for (const m of ms) for (const [c, e] of Object.entries(a.by[m] || {})){
+    const x = r[c] || (r[c] = {net:0, inn:0, out:0, n:0}); x.net += e.net; x.inn += e.inn; x.out += e.out; x.n += e.n;
+  }
+  return r;
+}
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NF2 = new Intl.NumberFormat('en-CA', {minimumFractionDigits:2, maximumFractionDigits:2});
+const NF0 = new Intl.NumberFormat('en-CA', {maximumFractionDigits:0});
+const money = v => (v < 0 ? '-' : '') + '$' + NF2.format(Math.abs(v));
+const money0 = v => (Math.round(v) < 0 ? '-' : '') + '$' + NF0.format(Math.round(Math.abs(v)));
+const MONS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const monthLabel = m => MONS[+m.slice(5,7)-1] + ' ' + m.slice(0,4);
+function blurAll(){ const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); }
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 2800); }
+
+function catNames(){ return S.cats.map(c => c.name); }
+function canonCat(name){
+  name = (name || '').trim(); if (!name) return UN;
+  if (name.toLowerCase() === UN.toLowerCase()) return UN;
+  const f = S.cats.find(c => c.name.toLowerCase() === name.toLowerCase());
+  if (f) return f.name;
+  S.cats.push({name, spend:true}); return name;
+}
+function isSpend(name){ if (name === UN) return true; const c = S.cats.find(c => c.name === name); return c ? c.spend : true; }
+function normSrc(v){
+  const s = (v || '').trim().toLowerCase(); if (!s) return '';
+  if (s.includes('simplii')) return 'Simplii';
+  if (s.includes('scotia') || s.includes('momentum')) return 'Scotia';
+  if (s.includes('cibc')) return 'CIBC';
+  if (s === 'pc' || s.includes('pc fin') || s.includes('pc mastercard') || s.includes('president')) return 'PC';
+  if (s.startsWith('td')) return 'TD';
+  return (v || '').trim();
+}
+function guessSrcFromName(n){
+  n = (n || '').toLowerCase();
+  if (n.includes('simplii')) return 'Simplii';
+  if (n.includes('scotia') || n.includes('momentum')) return 'Scotia';
+  if (n.includes('cibc')) return 'CIBC';
+  if (/(^|[^a-z])pc([^a-z]|$)|pcf|pc_fin|pcfinancial|pc financial/.test(n)) return 'PC';
+  return '';
+}
+
+// ---------- parsing ----------
+function parseCSV(t){
+  t = t.replace(/^\uFEFF/, '');
+  const firstLine = t.split(/\r?\n/, 1)[0] || '';
+  const D = (firstLine.split('\t').length > firstLine.split(',').length) ? '\t' : ',';
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++){
+    const c = t[i];
+    if (q){ if (c === '"'){ if (t[i+1] === '"'){ f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === D){ row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r'){ if (c === '\r' && t[i+1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f !== '' || row.length){ row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+const MON = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function parseDate(s, dayFirst){
+  s = (s || '').trim(); let m, y, mo, d;
+  if ((m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))){ y=+m[1]; mo=+m[2]; d=+m[3]; }
+  else if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})\b/))){
+    const a=+m[1], b=+m[2]; y=+m[3]; if (y < 100) y += 2000;
+    if (dayFirst || a > 12){ d=a; mo=b; } else { mo=a; d=b; }
+  }
+  else if ((m = s.match(/^([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/))){ mo=MON[m[1].toLowerCase()]; d=+m[2]; y=+m[3]; }
+  else if ((m = s.match(/^(\d{1,2})[\s-]([A-Za-z]{3})[a-z]*[\s,-]+(\d{2,4})/))){ d=+m[1]; mo=MON[m[2].toLowerCase()]; y=+m[3]; if (y < 100) y += 2000; }
+  else return null;
+  if (!mo || mo > 12 || !d || d > 31 || y < 1990 || y > 2100) return null;
+  return y + '-' + String(mo).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+}
+function parseAmt(s){
+  s = (s || '').trim(); if (!s) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)){ neg = true; s = s.slice(1,-1); }
+  s = s.replace(/\s*CR$/i, '').replace(/[$,\s]/g, '');
+  if (s.startsWith('-')){ neg = !neg; s = s.slice(1); }
+  if (s.endsWith('-')){ neg = !neg; s = s.slice(0,-1); }
+  if (s.startsWith('(') && s.endsWith(')')){ neg = !neg; s = s.slice(1,-1); }
+  if (!/^\d*\.?\d+$/.test(s)) return null;
+  const v = parseFloat(s); return neg ? -v : v;
+}
+
+// Work out which column is which
+function analyze(rows){
+  const first = rows[0].map(x => x.trim().toLowerCase());
+  const hasHeader = !first.some(h => parseDate(h)) && first.some(h => /date|description|amount|debit|credit|merchant|transaction|details|payee|withdraw|deposit/.test(h));
+  const data = hasHeader ? rows.slice(1) : rows;
+  const n = Math.max(...rows.slice(0, 60).map(r => r.length));
+  const sample = data.slice(0, 80);
+  const sc = [];
+  for (let c = 0; c < n; c++){
+    let dt=0, num=0, emp=0, len=0, txt=0, pos=0;
+    for (const r of sample){
+      const v = (r[c] || '').trim();
+      if (!v){ emp++; continue; }
+      if (parseDate(v)) dt++;
+      else { const a = parseAmt(v); if (a !== null){ num++; if (a > 0) pos++; } else { txt++; len += v.length; } }
+    }
+    sc.push({dt, num, emp, txt, avg: txt ? len/txt : 0, pos});
+  }
+  const f = {date:-1, desc:-1, desc2:-1, amt:-1, debit:-1, credit:-1, src:-1, flip:false, dayFirst:false};
+  if (hasHeader){
+    let dateCands = [];
+    first.forEach((h, i) => {
+      if (/date/.test(h)) dateCands.push(i);
+      else if (f.desc2 < 0 && /sub-?desc|memo|additional/.test(h)) f.desc2 = i;
+      else if (f.desc < 0 && /desc|merchant|details|payee|narrative/.test(h) && !/holder/.test(h)) f.desc = i;
+      else if (f.amt < 0 && /amount|^amt/.test(h) && !/debit|credit/.test(h)) f.amt = i;
+      else if (f.debit < 0 && /debit|withdraw|money out|paid out/.test(h)) f.debit = i;
+      else if (f.credit < 0 && /credit|deposit|money in|paid in/.test(h) && !/card/.test(h)) f.credit = i;
+      else if (f.src < 0 && /^(source|account|bank)$/.test(h)) f.src = i;
+    });
+    if (dateCands.length) f.date = dateCands.find(i => /trans/.test(first[i])) ?? dateCands[0];
+    if (f.amt >= 0){ f.debit = -1; f.credit = -1; }
+  }
+  if (f.date < 0){ let b=-1, bv=0; sc.forEach((s,i)=>{ if (s.dt > bv){ bv=s.dt; b=i; } }); f.date = b; }
+  if (f.amt < 0 && (f.debit < 0 || f.credit < 0)){
+    const nums = sc.map((s,i)=>({i,...s})).filter(s => s.i !== f.date && s.num >= 1 && s.txt <= s.num * 0.2);
+    if (nums.length >= 2 && nums[0].emp > 0 && nums[1].emp > 0){ f.debit = nums[0].i; f.credit = nums[1].i; }
+    else if (nums.length){ nums.sort((a,b)=>b.num-a.num); f.amt = nums[0].i; }
+  }
+  if (f.desc < 0){
+    let b=-1, bv=0;
+    sc.forEach((s,i)=>{ if (i===f.date || i===f.amt || i===f.debit || i===f.credit || i===f.src) return; if (s.avg * s.txt > bv){ bv = s.avg * s.txt; b = i; } });
+    f.desc = b;
+  }
+  if (f.date >= 0) f.dayFirst = data.some(r => { const m = (r[f.date]||'').trim().match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.]/); return m && +m[1] > 12; });
+  if (f.amt >= 0){ const s = sc[f.amt]; f.posShare = s.num ? s.pos / s.num : 0; }
+  const sig = hasHeader ? 'h:' + first.join('|') : 'n:' + n;
+  return {f, hasHeader, data, n, sig, header: hasHeader ? rows[0] : null};
+}
+
+function buildRows(data, f, srcFixed, fileName){
+  const out = [];
+  for (const r of data){
+    const date = parseDate(r[f.date], f.dayFirst); if (!date) continue;
+    let desc = (r[f.desc] || '').trim();
+    if (f.desc2 >= 0 && (r[f.desc2] || '').trim()) desc += ' ' + r[f.desc2].trim();
+    desc = desc.replace(/\s+/g, ' ');
+    let amt;
+    if (f.amt >= 0){ amt = parseAmt(r[f.amt]); if (amt === null) continue; if (f.flip) amt = -amt; }
+    else { const d = parseAmt(r[f.debit]) || 0, c = parseAmt(r[f.credit]) || 0; if (!d && !c) continue; amt = Math.abs(c) - Math.abs(d); }
+    const src = f.src >= 0 ? (normSrc(r[f.src]) || srcFixed || '') : srcFixed;
+    out.push({date, desc, amt: Math.round(amt * 100) / 100, src, file: fileName});
+  }
+  return out;
+}
+
+// ---------- rules ----------
+function bestRule(desc, src){
+  const d = desc.toLowerCase(); let best = null;
+  for (const r of S.rules){
+    if (r.source && r.source !== src) continue;
+    if (d.includes(r.keyword) && (!best || r.keyword.length > best.keyword.length || (r.keyword.length === best.keyword.length && r.source && !best.source))) best = r;
+  }
+  return best;
+}
+function applyRulesToUncategorized(){
+  let n = 0;
+  for (const t of S.txns){
+    if (t.cat !== UN || t.how === 'manual') continue;
+    const r = bestRule(t.desc, t.src);
+    if (r){ t.cat = r.category; t.how = 'rule'; n++; }
+  }
+  return n;
+}
+function cleanDesc(d){
+  return d.toLowerCase()
+    .replace(/^(internet banking|electronic funds transfer|point of sale - interac retail purchase|point of sale - visa debit|branch transaction)\s+/, '')
+    .replace(/#\s*\d+/g, ' ').replace(/\b[\d*x-]*\d[\d*x-]{3,}\b/g, ' ')
+    .replace(/,?\s+(on|qc|bc|ab|mb|sk|ns|nb|nl|pe)\s*$/, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+function guessKeyword(txns){
+  const q = F.q.trim().toLowerCase();
+  if (q && txns.every(t => t.desc.toLowerCase().includes(q))) return q;
+  const words = txns.map(t => cleanDesc(t.desc).split(' '));
+  let common = [];
+  for (let i = 0; i < words[0].length; i++){ const w = words[0][i]; if (words.every(ws => ws[i] === w)) common.push(w); else break; }
+  const k = (common.length ? common : words[0]).slice(0, 4).join(' ').trim();
+  return k || cleanDesc(txns[0].desc);
+}
+function csvField(v){ v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; }
+function mappingCSV(){
+  const rs = [...S.rules].sort((a,b) => a.category.localeCompare(b.category) || a.keyword.localeCompare(b.keyword));
+  return 'keyword,category,source\n' + rs.map(r => [r.keyword, r.category, r.source].map(csvField).join(',')).join('\n') + '\n';
+}
+function upsertRule(keyword, category, source){
+  keyword = keyword.trim().toLowerCase(); source = source || '';
+  let r = S.rules.find(x => x.keyword === keyword && (x.source || '') === source);
+  if (r) r.category = category; else { r = {keyword, category, source}; S.rules.push(r); }
+  S.rulesDirty = true; return r;
+}
+
+// ---------- sheets (modal) ----------
+let curSheet = null, curOnClose = null;
+function openSheet(html, mount, onClose){
+  blurAll(); closeSheet(true);
+  const w = document.createElement('div'); w.className = 'overlay';
+  w.innerHTML = '<div class="sheet" role="dialog">' + html + '</div>';
+  w.addEventListener('click', e => { if (e.target === w) closeSheet(); });
+  document.body.appendChild(w); curSheet = w; curOnClose = onClose || null;
+  if (mount) mount(w.querySelector('.sheet'));
+}
+function closeSheet(silent){
+  if (!curSheet) return;
+  curSheet.remove(); curSheet = null;
+  const cb = curOnClose; curOnClose = null;
+  if (!silent && cb) cb();
+}
+function confirmSheet(title, msg, okLabel, danger){
+  return new Promise(res => {
+    openSheet(`<h3>${esc(title)}</h3><div>${msg}</div><div class="btns"><button id="cNo">Cancel</button><button id="cOk" class="${danger ? 'danger' : 'pri'}">${esc(okLabel)}</button></div>`,
+      s => { s.querySelector('#cNo').onclick = () => { closeSheet(true); res(false); };
+             s.querySelector('#cOk').onclick = () => { closeSheet(true); res(true); }; },
+      () => res(false));
+  });
+}
+// category picker: returns html; read with readCat(sheet, id)
+function catPickerHTML(id, current, allowUn){
+  const opts = catNames().slice().sort((a,b) => a.localeCompare(b)).map(n => `<option ${n === current ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  return `<select id="${id}">${allowUn ? `<option ${current === UN ? 'selected' : ''}>${UN}</option>` : ''}${opts}<option value="__new">＋ New category…</option></select>
+    <input type="text" id="${id}New" class="hide" placeholder="New category name" style="margin-top:6px">`;
+}
+function wireCatPicker(s, id){
+  const sel = s.querySelector('#' + id), inp = s.querySelector('#' + id + 'New');
+  sel.addEventListener('change', () => { inp.classList.toggle('hide', sel.value !== '__new'); if (sel.value === '__new') inp.focus(); });
+}
+function readCat(s, id){
+  const sel = s.querySelector('#' + id);
+  if (sel.value === '__new'){ const v = s.querySelector('#' + id + 'New').value.trim(); return v ? canonCat(v) : null; }
+  return sel.value;
+}
+function srcSelectHTML(id, current, anyLabel){
+  return `<select id="${id}"><option value="">${esc(anyLabel)}</option>${SOURCES.map(x => `<option ${x === current ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+}
+
+// ---------- category change + rule prompts ----------
+function setCategory(txns, cat){
+  for (const t of txns){ t.cat = cat; t.how = 'manual'; }
+  save(); render();
+  askRule(txns, cat);
+}
+function askRule(txns, cat){
+  if (cat === UN) return;
+  const kw = guessKeyword(txns);
+  const srcs = [...new Set(txns.map(t => t.src))];
+  openSheet(`<h3>Save as a rule?</h3>
+    <div class="muted">Future transactions containing this text will go to <b>${esc(cat)}</b>. Past transactions won't change unless you pick them next.</div>
+    <label>Keyword (text in the description)</label><input type="text" id="rk" value="${esc(kw)}" autocapitalize="off" autocorrect="off">
+    <label>Applies to</label>${srcSelectHTML('rs', srcs.length === 1 && txns.length === 1 ? '' : '', 'Any account')}
+    <div class="muted" id="rcount" style="margin-top:8px"></div>
+    <div class="btns"><button id="rNo">No thanks</button><button id="rYes" class="pri">Save rule</button></div>`, s => {
+      const upd = () => { const k = s.querySelector('#rk').value.trim().toLowerCase(), src = s.querySelector('#rs').value;
+        const n = k ? S.txns.filter(t => (!src || t.src === src) && t.desc.toLowerCase().includes(k)).length : 0;
+        s.querySelector('#rcount').textContent = k ? `Matches ${n} transaction${n === 1 ? '' : 's'} so far.` : ''; };
+      s.querySelector('#rk').addEventListener('input', upd); s.querySelector('#rs').addEventListener('change', upd); upd();
+      s.querySelector('#rNo').onclick = () => closeSheet(true);
+      s.querySelector('#rYes').onclick = () => {
+        const k = s.querySelector('#rk').value.trim(); if (!k){ toast('Enter a keyword'); return; }
+        const r = upsertRule(k, cat, s.querySelector('#rs').value);
+        save(); closeSheet(true); toast('Rule saved'); render();
+        reviewPast(r, new Set(txns.map(t => t.id)));
+      };
+    });
+}
+// show past transactions this rule would now catch but that are in another category; default none ticked
+function reviewPast(rule, skip){
+  const m = S.txns.filter(t => !(skip && skip.has(t.id)) && t.cat !== rule.category && bestRule(t.desc, t.src) === rule)
+    .sort((a,b) => b.date.localeCompare(a.date));
+  if (!m.length) return;
+  openSheet(`<h3>Update past transactions?</h3>
+    <div class="muted">${m.length} past transaction${m.length === 1 ? ' matches' : 's match'} <b>${esc(rule.keyword)}</b> but sit in another category. Tick the ones to move to <b>${esc(rule.category)}</b>.</div>
+    <div class="row" style="margin-top:8px"><button class="link" id="pAll">Tick all</button><button class="link" id="pNone">Untick all</button></div>
+    <div id="plist">${m.map(t => `<label class="tx" style="margin:0"><input type="checkbox" data-id="${t.id}"><div class="grow"><div class="d">${esc(t.desc)}</div><div class="m">${t.date} · ${esc(t.src)} · ${money(t.amt)} · now <b>${esc(t.cat)}</b></div></div></label>`).join('')}</div>
+    <div class="btns"><button id="pNo">Leave as is</button><button id="pYes" class="pri">Update ticked</button></div>`, s => {
+      const boxes = () => [...s.querySelectorAll('#plist input')];
+      s.querySelector('#pAll').onclick = () => boxes().forEach(b => b.checked = true);
+      s.querySelector('#pNone').onclick = () => boxes().forEach(b => b.checked = false);
+      s.querySelector('#pNo').onclick = () => closeSheet(true);
+      s.querySelector('#pYes').onclick = () => {
+        const ids = new Set(boxes().filter(b => b.checked).map(b => b.dataset.id)); let n = 0;
+        for (const t of S.txns) if (ids.has(t.id)){ t.cat = rule.category; t.how = 'rule'; n++; }
+        save(); closeSheet(true); render(); toast(`Updated ${n}`);
+      };
+    });
+}
+
+// ---------- importing ----------
+async function handleFiles(files){
+  const list = [...files]; if (!list.length) return;
+  const texts = await Promise.all(list.map(f => f.text().then(t => ({name:f.name, text:t}))));
+  // mapping first so new statements get categorized
+  texts.sort((a,b) => (isMapping(b.text) ? 1 : 0) - (isMapping(a.text) ? 1 : 0));
+  for (const ft of texts){
+    try {
+      if (isMapping(ft.text)) await importMapping(ft);
+      else await importStatement(ft);
+    } catch(e){ toast('Could not read ' + ft.name); console.error(e); }
+  }
+  save(); render();
+}
+function isMapping(text){ const l = text.replace(/^\uFEFF/,'').split(/\r?\n/,1)[0].toLowerCase().replace(/\s/g,''); return l.startsWith('keyword,category'); }
+async function importMapping(ft){
+  const rows = parseCSV(ft.text).slice(1);
+  const rules = []; const seen = new Map();
+  for (const r of rows){
+    const k = (r[0] || '').trim().toLowerCase(); if (!k) continue;
+    const src = normSrc(r[2] || '');
+    seen.set(k + '|' + src, {keyword:k, category:(r[1] || '').trim() || UN, source:src});
+  }
+  rules.push(...seen.values());
+  const same = S.rules.length === rules.length && mappingCSV() === (() => { const keep = S.rules; S.rules = rules; const c = mappingCSV(); S.rules = keep; return c; })();
+  if (same){ toast('mapping.csv already loaded'); return; }
+  if (S.rules.length){
+    const ok = await confirmSheet('Load ' + ft.name + '?',
+      `The app has ${S.rules.length} rules${S.rulesDirty ? ', <b>including changes not yet exported</b>' : ''}. The file has ${rules.length}. Replace the app's rules with the file?`,
+      'Replace with file', S.rulesDirty);
+    if (!ok){ toast('Kept app rules'); return; }
+  }
+  rules.forEach(r => r.category = canonCat(r.category));
+  S.rules = rules.filter(r => r.category !== UN); S.rulesDirty = false;
+  const n = applyRulesToUncategorized();
+  toast(`Loaded ${S.rules.length} rules` + (n ? `, categorized ${n}` : ''));
+}
+async function importStatement(ft){
+  const rows = parseCSV(ft.text);
+  if (!rows.length){ toast(ft.name + ' is empty'); return; }
+  const a = analyze(rows);
+  const guess = guessSrcFromName(ft.name);
+  const sigKey = a.sig + '|' + guess;
+  let fmt = guess ? S.formats[sigKey] : null;
+  if (!fmt){
+    fmt = await formatSheet(ft.name, a, guess);
+    if (!fmt) { toast('Skipped ' + ft.name); return; }
+    const k = a.sig + '|' + (guess || '');
+    if (guess) S.formats[k] = fmt;
+  }
+  const built = buildRows(a.data, fmt.f, fmt.src, ft.name);
+  // de-duplicate against what's stored (handles re-imports and overlapping statements; keeps repeats inside one file)
+  const key = t => t.date + '|' + t.amt.toFixed(2) + '|' + t.src + '|' + cleanDesc(t.desc);
+  const have = new Map(); for (const t of S.txns){ const k = key(t); have.set(k, (have.get(k) || 0) + 1); }
+  let added = 0, dup = 0;
+  for (const t of built){
+    const k = key(t);
+    if (have.get(k) > 0){ have.set(k, have.get(k) - 1); dup++; continue; }
+    const r = bestRule(t.desc, t.src);
+    S.txns.push({id:newId(), ...t, cat: r ? r.category : UN, how: r ? 'rule' : 'none'});
+    added++;
+  }
+  const fe = S.files.find(x => x.name === ft.name);
+  if (fe) fe.rows += added; else S.files.push({name:ft.name, rows:added, at:new Date().toISOString().slice(0,10)});
+  toast(`${ft.name}: added ${added}` + (dup ? `, skipped ${dup} duplicates` : ''));
+}
+function formatSheet(name, a, guess){
+  return new Promise(res => {
+    const f = a.f; const n = a.n;
+    const colName = i => a.header ? (a.header[i] || 'Col ' + (i+1)) : 'Col ' + (i+1);
+    const colOpts = (cur, none) => `<option value="-1">${none}</option>` + [...Array(n).keys()].map(i => `<option value="${i}" ${i === cur ? 'selected' : ''}>${esc(colName(i))} — ${esc(((a.data[0] || [])[i] || '').slice(0,24))}</option>`).join('');
+    const pre = a.data.slice(0,4);
+    const card = ['Scotia','Simplii','PC'].includes(guess);
+    const flipGuess = f.amt >= 0 && card && (f.posShare || 0) > 0.6;
+    openSheet(`<h3>Read ${esc(name)}</h3>
+      <div class="muted">Check the columns once. The app remembers this layout for files from the same bank.</div>
+      <div class="prev"><table><tr>${[...Array(n).keys()].map(i => `<th>${esc(colName(i))}</th>`).join('')}</tr>${pre.map(r => `<tr>${[...Array(n).keys()].map(i => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('')}</table></div>
+      <label>Account</label><select id="fSrc"><option value="">Choose…</option>${SOURCES.map(x => `<option ${x === guess ? 'selected' : ''}>${x}</option>`).join('')}<option value="__col" ${f.src >= 0 ? 'selected' : ''}>From a column in the file</option></select>
+      <div id="fSrcColWrap" class="${f.src >= 0 ? '' : 'hide'}"><label>Account column</label><select id="fSrcCol">${colOpts(f.src, '—')}</select></div>
+      <label>Date</label><select id="fDate">${colOpts(f.date, '—')}</select>
+      <label>Description</label><select id="fDesc">${colOpts(f.desc, '—')}</select>
+      <label>Extra description (optional)</label><select id="fDesc2">${colOpts(f.desc2, 'None')}</select>
+      <label>Amount (one column)</label><select id="fAmt">${colOpts(f.amt, 'Not used — separate debit/credit')}</select>
+      <div id="fDC" class="${f.amt >= 0 ? 'hide' : ''}"><label>Debit / money out</label><select id="fDeb">${colOpts(f.debit, '—')}</select>
+      <label>Credit / money in</label><select id="fCre">${colOpts(f.credit, '—')}</select></div>
+      <label class="check" style="margin-top:12px"><input type="checkbox" id="fFlip" ${flipGuess ? 'checked' : ''}> Purchases show as positive numbers (flip signs)</label>
+      <label class="check"><input type="checkbox" id="fDay" ${f.dayFirst ? 'checked' : ''}> Dates are day/month (not month/day)</label>
+      <label>Preview — spending should be negative</label><div class="prev" id="fPrev"></div>
+      <div class="btns"><button id="fSkip">Skip file</button><button id="fOk" class="pri">Import</button></div>`, s => {
+        const g = id => s.querySelector(id);
+        const read = () => {
+          const srcSel = g('#fSrc').value;
+          const nf = {date:+g('#fDate').value, desc:+g('#fDesc').value, desc2:+g('#fDesc2').value, amt:+g('#fAmt').value,
+            debit:+g('#fDeb').value, credit:+g('#fCre').value, src: srcSel === '__col' ? +g('#fSrcCol').value : -1,
+            flip:g('#fFlip').checked, dayFirst:g('#fDay').checked};
+          return {f:nf, src: srcSel === '__col' ? '' : srcSel, srcSel};
+        };
+        const upd = () => {
+          const r = read();
+          g('#fDC').classList.toggle('hide', r.f.amt >= 0);
+          g('#fSrcColWrap').classList.toggle('hide', r.srcSel !== '__col');
+          const b = (r.f.date >= 0 && r.f.desc >= 0) ? buildRows(a.data.slice(0,6), r.f, r.src, name) : [];
+          g('#fPrev').innerHTML = b.length ? `<table>${b.map(t => `<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td class="num">${money(t.amt)}</td><td>${esc(t.src || '?')}</td></tr>`).join('')}</table>` : '<div class="muted" style="padding:6px">Nothing readable yet — check Date, Description and Amount.</div>';
+        };
+        s.querySelectorAll('select,input').forEach(el => el.addEventListener('change', upd)); upd();
+        g('#fSkip').onclick = () => { closeSheet(true); res(null); };
+        g('#fOk').onclick = () => {
+          const r = read();
+          if (!r.srcSel){ toast('Choose the account'); return; }
+          if (r.f.date < 0 || r.f.desc < 0 || (r.f.amt < 0 && (r.f.debit < 0 && r.f.credit < 0))){ toast('Pick Date, Description and Amount'); return; }
+          closeSheet(true); res({f:r.f, src:r.src});
+        };
+      }, () => res(null));
+  });
+}
+
+// ---------- views ----------
+function months(){ return agg().months.slice(); }
+const inMonth = t => F.month === 'all' || t.date.startsWith(F.month);
+
+function renderMonthSelect(){
+  const ms = months(); const sel = $('#month');
+  if (F.month !== 'all' && !ms.includes(F.month)) F.month = 'all';
+  sel.innerHTML = `<option value="all">All months</option>` + ms.map(m => `<option value="${m}" ${m === F.month ? 'selected' : ''}>${monthLabel(m)}</option>`).join('');
+  sel.classList.toggle('hide', !['summary','txns'].includes(tab) || !ms.length);
+}
+
+function emptyState(){
+  return `<div class="card"><h2>Get started</h2>
+    <p>Load <b>mapping.csv</b> and your bank CSV statements from your Statements folder. You can pick several files at once.</p>
+    <button class="pri" onclick="pickFiles()">Load files</button>
+    ${storageNote()}</div>`;
+}
+function storageNote(){ return storageOK ? '' : `<p class="banner" style="cursor:default">This browser isn't keeping saved data. Export a backup before closing.</p>`; }
+
+function renderSummary(){
+  if (!S.txns.length) return emptyState();
+  const tot = catTotals(F.month);
+  const by = {}; for (const [c, e] of Object.entries(tot)) by[c] = e.net;
+  const spendRows = Object.entries(by).filter(([c]) => isSpend(c)).map(([c,v]) => [c, -v]).sort((a,b) => b[1] - a[1]);
+  const spent = spendRows.reduce((s, r) => s + r[1], 0);
+  const income = by['Income'] || 0;
+  const unN = tot[UN] ? tot[UN].n : 0;
+  const max = Math.max(1, ...spendRows.map(r => r[1]));
+  const nMonths = F.month === 'all' ? months().length : 1;
+  let h = storageNote();
+  if (unN) h += `<div class="banner" onclick="goCat('${UN}')">${unN} uncategorized transaction${unN === 1 ? '' : 's'} — tap to sort</div>`;
+  if (S.rulesDirty) h += `<div class="banner" onclick="go('setup')">Rules changed — export mapping.csv to keep them</div>`;
+  else if (S.backupDirty) h += `<div class="banner" onclick="go('setup')">Edits not backed up — tap to export backup</div>`;
+  h += `<div class="card"><div class="kpis">
+    <div class="kpi"><div class="v">${money0(spent)}</div><div class="l">Spent</div></div>
+    <div class="kpi"><div class="v">${money0(income)}</div><div class="l">Income</div></div>
+    <div class="kpi"><div class="v">${money0(income - spent)}</div><div class="l">Left over</div></div></div>
+    ${nMonths > 1 ? `<div class="muted" style="margin-top:8px">${nMonths} months · average spent ${money0(spent / nMonths)}/month</div>` : ''}</div>`;
+  h += `<div class="card"><h2>Spending by category</h2>${spendRows.map(([c,v]) => `
+    <div class="bar-row" onclick="goCat(${esc(JSON.stringify(c))})"><div class="top"><span>${esc(c)}</span><span class="num">${money0(v)}${nMonths > 1 ? ` <span class="muted">· ${money0(v / nMonths)}/mo</span>` : ''}</span></div>
+    <div class="fill" style="width:${Math.max(0, v) / max * 100}%${c === UN ? ';background:var(--warn)' : ''}"></div></div>`).join('') || '<div class="muted">No spending</div>'}</div>`;
+  const ns = Object.keys(by).filter(c => !isSpend(c)).sort();
+  if (ns.length) h += `<div class="card"><h2>Not counted as spending</h2>${ns.map(c => {
+      return `<div class="list-item" style="cursor:pointer" onclick="goCat(${esc(JSON.stringify(c))})"><span class="grow">${esc(c)}</span><span class="num muted">in ${money0(tot[c].inn)} · out ${money0(tot[c].out)}</span></div>`; }).join('')}</div>`;
+  if (F.month === 'all'){
+    const ms = months().slice().reverse();
+    const A = agg();
+    const mv = ms.map(m => [m, -Object.entries(A.by[m] || {}).filter(([c]) => isSpend(c)).reduce((s,[,e]) => s + e.net, 0)]);
+    const mmax = Math.max(1, ...mv.map(x => x[1]));
+    h += `<div class="card"><h2>Spending by month</h2>${mv.map(([m,v]) => `
+      <div class="bar-row" onclick="setMonth('${m}')"><div class="top"><span>${monthLabel(m)}</span><span class="num">${money0(v)}</span></div>
+      <div class="fill" style="width:${Math.max(0, v) / mmax * 100}%"></div></div>`).join('')}</div>`;
+  }
+  return h;
+}
+
+const lcCache = new WeakMap();
+const lc = t => { let v = lcCache.get(t); if (v === undefined || v.d !== t.desc){ v = {d:t.desc, l:t.desc.toLowerCase()}; lcCache.set(t, v); } return v.l; };
+function filteredTxns(){
+  const q = F.q.trim().toLowerCase();
+  return S.txns.filter(t => inMonth(t) && (!F.cat || t.cat === F.cat) && (!F.src || t.src === F.src) && (!q || lc(t).includes(q)))
+    .sort((a,b) => b.date.localeCompare(a.date) || a.desc.localeCompare(b.desc));
+}
+const PAGE = 60;
+let curList = [];
+function renderTxns(){
+  if (!S.txns.length) return emptyState();
+  const cats = [UN, ...catNames().slice().sort((a,b) => a.localeCompare(b))];
+  return `<div class="filters">
+    <input class="full" type="search" id="q" enterkeyhint="done" placeholder="Search description, e.g. tim horton" value="${esc(F.q)}" autocapitalize="off" autocorrect="off">
+    <select id="fc"><option value="">All categories</option>${cats.map(c => `<option ${c === F.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    <select id="fs"><option value="">All accounts</option>${[...new Set(S.txns.map(t => t.src))].sort().map(x => `<option ${x === F.src ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+    <div class="selbar" id="selbar"></div>
+    <div class="card" id="txlist"></div>
+    <div id="txmore"></div>`;
+}
+function rowHTML(t){
+  return `<div class="tx" data-id="${t.id}">${F.selecting ? `<input type="checkbox" ${F.sel.has(t.id) ? 'checked' : ''} tabindex="-1">` : ''}
+      <div class="grow"><div class="d">${esc(t.desc)}</div><div class="m">${t.date} · ${esc(t.src || '?')}</div>
+      <span class="chip ${t.cat === UN ? 'un' : ''} ${t.how === 'manual' ? 'man' : ''}">${esc(t.cat)}</span></div>
+      <div class="num ${t.amt > 0 ? 'pos' : ''}">${money(t.amt)}</div></div>`;
+}
+function renderSelbar(){
+  const el = $('#selbar'); if (!el) return;
+  const total = curList.reduce((s,t) => s + t.amt, 0);
+  el.innerHTML = `<span class="grow muted">${curList.length} transaction${curList.length === 1 ? '' : 's'} · net ${money(total)}</span>
+    ${F.selecting ? `<button onclick="selAll()">Select all ${curList.length}</button><button class="pri" id="chgBtn" onclick="bulkChange()" ${F.sel.size ? '' : 'disabled'}>Change ${F.sel.size || ''}</button><button onclick="toggleSelect()">Done</button>`
+                  : `<button onclick="toggleSelect()">Select</button>`}`;
+}
+function renderTxList(){
+  const box = $('#txlist'); if (!box) return;
+  curList = filteredTxns();
+  box.innerHTML = curList.slice(0, F.limit).map(rowHTML).join('') || '<div class="muted">No matches</div>';
+  renderSelbar(); renderMore();
+}
+function renderMore(){
+  const m = $('#txmore'); if (!m) return;
+  const left = curList.length - Math.min(F.limit, curList.length);
+  m.innerHTML = left > 0 ? `<button style="width:100%" id="moreBtn">Show more (${left} left)</button>` : '';
+  const b = $('#moreBtn'); if (b) b.onclick = showMore;
+  if (b && window.IntersectionObserver){
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)){ io.disconnect(); showMore(); } }, {rootMargin:'400px'});
+    io.observe(b);
+  }
+}
+function showMore(){
+  const box = $('#txlist'); if (!box) return;
+  const from = F.limit; F.limit += 100;
+  box.insertAdjacentHTML('beforeend', curList.slice(from, F.limit).map(rowHTML).join(''));
+  renderMore();
+}
+let qTimer = null;
+function wireTxns(){
+  const q = $('#q'); if (!q) return;
+  renderTxList();
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') q.blur(); });
+  q.addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(() => { F.q = q.value; F.limit = PAGE; renderTxList(); }, 250); });
+  $('#fc').onchange = e => { F.cat = e.target.value; F.limit = PAGE; renderTxList(); };
+  $('#fs').onchange = e => { F.src = e.target.value; F.limit = PAGE; renderTxList(); };
+  $('#txlist').onclick = e => {
+    const el = e.target.closest('.tx[data-id]'); if (!el) return;
+    blurAll(); const id = el.dataset.id;
+    if (F.selecting){
+      const on = !F.sel.has(id); on ? F.sel.add(id) : F.sel.delete(id);
+      const cb = el.querySelector('input[type=checkbox]'); if (cb) cb.checked = on;
+      const btn = $('#chgBtn'); if (btn){ btn.disabled = !F.sel.size; btn.textContent = 'Change ' + (F.sel.size || ''); }
+    } else editTxn(id);
+  };
+}
+function toggleSelect(){ F.selecting = !F.selecting; F.sel.clear(); renderTxList(); }
+function selAll(){ curList.forEach(t => F.sel.add(t.id)); renderTxList(); }
+function editTxn(id){
+  const t = S.txns.find(x => x.id === id); if (!t) return;
+  openSheet(`<h3>${esc(t.desc)}</h3><div class="muted">${t.date} · ${esc(t.src || '?')} · ${money(t.amt)}${t.how === 'manual' ? ' · category set by you' : t.how === 'rule' ? ' · set by rule' : ''}</div>
+    <label>Category</label>${catPickerHTML('ec', t.cat, true)}
+    <div class="btns"><button id="eNo">Cancel</button><button id="eOk" class="pri">Save</button></div>`, s => {
+      wireCatPicker(s, 'ec');
+      s.querySelector('#eNo').onclick = () => closeSheet(true);
+      s.querySelector('#eOk').onclick = () => { const c = readCat(s, 'ec'); if (!c){ toast('Name the new category'); return; }
+        closeSheet(true); if (c === t.cat && t.how === 'manual') return; setCategory([t], c); };
+    });
+}
+function bulkChange(){
+  const txns = S.txns.filter(t => F.sel.has(t.id)); if (!txns.length) return;
+  openSheet(`<h3>Change ${txns.length} transaction${txns.length === 1 ? '' : 's'}</h3>
+    <label>New category</label>${catPickerHTML('bc', txns[0].cat, true)}
+    <div class="btns"><button id="bNo">Cancel</button><button id="bOk" class="pri">Change</button></div>`, s => {
+      wireCatPicker(s, 'bc');
+      s.querySelector('#bNo').onclick = () => closeSheet(true);
+      s.querySelector('#bOk').onclick = () => { const c = readCat(s, 'bc'); if (!c){ toast('Name the new category'); return; }
+        closeSheet(true); F.selecting = false; F.sel.clear(); setCategory(txns, c); };
+    });
+}
+
+function pivot(){
+  const A = agg(); const ms = A.months.slice().reverse();
+  const cats = {};
+  for (const m of ms) for (const [c, e] of Object.entries(A.by[m])){ if (!isSpend(c)) continue; (cats[c] || (cats[c] = {}))[m] = -e.net; }
+  const rows = Object.entries(cats).map(([c, mv]) => { const tot = ms.reduce((s,m) => s + (mv[m] || 0), 0); return {c, mv, tot, avg: tot / (ms.length || 1)}; }).sort((a,b) => b.tot - a.tot);
+  return {ms, rows};
+}
+function renderTrends(){
+  if (!S.txns.length) return emptyState();
+  const {ms, rows} = pivot();
+  const colTot = m => rows.reduce((s,r) => s + (r.mv[m] || 0), 0);
+  const allTot = rows.reduce((s,r) => s + r.tot, 0);
+  return `<div class="card"><h2>Spending by month and category</h2>
+    <div class="muted" style="margin-bottom:8px">Average = total ÷ ${ms.length} month${ms.length === 1 ? '' : 's'} with data. A part month pulls averages down.</div>
+    <div class="tbl"><table><tr><th>Category</th><th>Avg</th>${ms.map(m => `<th>${monthLabel(m)}</th>`).join('')}</tr>
+    ${rows.map(r => `<tr><td>${esc(r.c)}</td><td><b>${money0(r.avg)}</b></td>${ms.map(m => `<td>${r.mv[m] ? money0(r.mv[m]) : '–'}</td>`).join('')}</tr>`).join('')}
+    <tr class="tot"><td>Total</td><td>${money0(allTot / (ms.length || 1))}</td>${ms.map(m => `<td>${money0(colTot(m))}</td>`).join('')}</tr></table></div>
+    <div class="btns"><button onclick="copyAvg()">Copy averages for Sheets</button><button onclick="copyPivot()">Copy full table</button></div></div>
+    <div class="card"><h2>For AI analysis</h2><div class="muted">Category totals by month only — no descriptions, dates or account details.</div>
+    <div class="btns"><button onclick="copyAI()">Copy summary</button><button onclick="exportSheet('spending-summary.txt', aiSummary(), 'text/plain')">Save as file</button></div></div>`;
+}
+const r2 = v => (Math.round(v * 100) / 100).toFixed(2);
+function copyAvg(){ const {rows} = pivot(); copyText('Category\tAmount\n' + rows.map(r => r.c + '\t' + Math.round(r.avg)).join('\n')); }
+function pivotTSV(){ const {ms, rows} = pivot(); return 'Category\tAvg\t' + ms.map(monthLabel).join('\t') + '\n' + rows.map(r => [r.c, r2(r.avg), ...ms.map(m => r2(r.mv[m] || 0))].join('\t')).join('\n'); }
+function copyPivot(){ copyText(pivotTSV()); }
+function aiSummary(){
+  const ms = months().slice().reverse();
+  const ns = [...new Set(S.txns.map(t => t.cat))].filter(c => !isSpend(c)).sort();
+  let s = `Household spending summary, CAD. Spending shown as positive. ${ms.length ? monthLabel(ms[0]) + ' to ' + monthLabel(ms[ms.length-1]) : ''}.\n\nSPENDING\n` + pivotTSV();
+  s += '\n\nNOT SPENDING (net per month, + = money in)\nCategory\t' + ms.map(monthLabel).join('\t') + '\n' +
+    ns.map(c => [c, ...ms.map(m => r2(((agg().by[m] || {})[c] || {net:0}).net))].join('\t')).join('\n');
+  s += `\n\nUncategorized transactions: ${S.txns.filter(t => t.cat === UN).length} (included in spending above)\n`;
+  return s;
+}
+function copyAI(){ copyText(aiSummary()); }
+
+function renderRules(){
+  const q = F.rq.trim().toLowerCase();
+  const list = S.rules.filter(r => !q || r.keyword.includes(q) || r.category.toLowerCase().includes(q))
+    .sort((a,b) => a.category.localeCompare(b.category) || a.keyword.localeCompare(b.keyword));
+  let h = `<div class="filters"><input class="full" type="search" id="rq" placeholder="Search rules or categories" value="${esc(F.rq)}" autocapitalize="off"></div>
+    <div class="selbar"><span class="grow muted">${list.length} of ${S.rules.length} rules · longest matching keyword wins</span><button class="pri" onclick="editRule(-1)">Add rule</button></div>`;
+  if (S.rulesDirty) h += `<div class="banner" onclick="exportMapping()">Rules changed — tap to export mapping.csv</div>`;
+  h += `<div class="card">${list.map(r => `<div class="list-item" style="cursor:pointer" onclick="editRule(${S.rules.indexOf(r)})"><div class="grow"><b>${esc(r.keyword)}</b>${r.source ? ` <span class="muted">· ${esc(r.source)} only</span>` : ''}</div><span class="chip">${esc(r.category)}</span></div>`).join('') || '<div class="muted">No rules. Load mapping.csv in Setup.</div>'}</div>`;
+  return h;
+}
+function wireRules(){
+  const q = $('#rq'); if (!q) return;
+  q.addEventListener('input', () => { F.rq = q.value; const p = q.selectionStart; render(); const n = $('#rq'); n.focus(); try { n.setSelectionRange(p, p); } catch(e){} });
+}
+function editRule(i){
+  const r = i >= 0 ? S.rules[i] : {keyword:'', category:'', source:''};
+  openSheet(`<h3>${i >= 0 ? 'Edit rule' : 'New rule'}</h3>
+    <label>Keyword (text found in the description)</label><input type="text" id="ek" value="${esc(r.keyword)}" autocapitalize="off" autocorrect="off">
+    <label>Category</label>${catPickerHTML('erc', r.category || UN, false)}
+    <label>Applies to</label>${srcSelectHTML('es', r.source, 'Any account')}
+    <div class="muted" id="ecount" style="margin-top:8px"></div>
+    <div class="btns">${i >= 0 ? '<button id="eDel" class="danger">Delete</button>' : ''}<button id="eNo">Cancel</button><button id="eOk" class="pri">Save</button></div>`, s => {
+      wireCatPicker(s, 'erc');
+      const upd = () => { const k = s.querySelector('#ek').value.trim().toLowerCase(), src = s.querySelector('#es').value;
+        const n = k ? S.txns.filter(t => (!src || t.src === src) && t.desc.toLowerCase().includes(k)).length : 0;
+        s.querySelector('#ecount').textContent = k ? `Text appears in ${n} transaction${n === 1 ? '' : 's'}.` : ''; };
+      s.querySelector('#ek').addEventListener('input', upd); s.querySelector('#es').addEventListener('change', upd); upd();
+      s.querySelector('#eNo').onclick = () => closeSheet(true);
+      if (i >= 0) s.querySelector('#eDel').onclick = () => { S.rules.splice(i, 1); S.rulesDirty = true; save(); closeSheet(true); render(); toast('Rule deleted — past transactions unchanged'); };
+      s.querySelector('#eOk').onclick = () => {
+        const k = s.querySelector('#ek').value.trim().toLowerCase(); const c = readCat(s, 'erc'); const src = s.querySelector('#es').value;
+        if (!k){ toast('Enter a keyword'); return; } if (!c){ toast('Name the new category'); return; }
+        const clash = S.rules.findIndex((x, j) => j !== i && x.keyword === k && (x.source || '') === src);
+        if (clash >= 0){ toast('That keyword already has a rule'); return; }
+        let rule;
+        if (i >= 0){ rule = S.rules[i]; rule.keyword = k; rule.category = c; rule.source = src; } else { rule = {keyword:k, category:c, source:src}; S.rules.push(rule); }
+        S.rulesDirty = true; applyRulesToUncategorized(); save(); closeSheet(true); render(); toast('Rule saved');
+        reviewPast(rule);
+      };
+    });
+}
+
+function renderSetup(){
+  const counts = {}; for (const t of S.txns) counts[t.cat] = (counts[t.cat] || 0) + 1;
+  const ruleCounts = {}; for (const r of S.rules) ruleCounts[r.category] = (ruleCounts[r.category] || 0) + 1;
+  let h = storageNote();
+  let theme = 'auto'; try { theme = localStorage.getItem(THEME_KEY) || 'auto'; } catch(e){}
+  h += `<div class="card"><h2>Appearance</h2><select id="theme" onchange="setTheme(this.value)">${['auto','light','dark'].map(t => `<option value="${t}" ${t === theme ? 'selected' : ''}>${t === 'auto' ? 'Auto (follow phone)' : t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></div>`;
+  h += `<div class="card"><h2>Files</h2>
+    <div class="muted">Pick mapping.csv and statement CSVs from your Statements folder. Duplicates are skipped.</div>
+    <div class="btns"><button class="pri" onclick="pickFiles()">Load files</button></div>
+    ${S.files.length ? `<div style="margin-top:10px">${S.files.map((f, i) => `<div class="list-item"><div class="grow">${esc(f.name)}<div class="muted">${f.rows} rows · ${f.at}</div></div><button class="link danger" onclick="removeFile(${i})">Remove</button></div>`).join('')}</div>` : ''}</div>`;
+  h += `<div class="card"><h2>Mapping</h2><div>${S.rules.length} rules${S.rulesDirty ? ' · <b>changes not exported</b>' : ''}</div>
+    <div class="muted">Export saves a new mapping.csv. Replace the old one in your folder with it.</div>
+    <div class="btns"><button class="pri" onclick="exportMapping()">Export mapping.csv</button></div></div>`;
+  h += `<div class="card"><h2>Categories</h2>
+    <div class="row"><input type="text" id="newCat" placeholder="New category name" class="grow"><button onclick="addCat()">Add</button></div>
+    <div style="margin-top:8px">${S.cats.slice().sort((a,b) => (b.spend - a.spend) || a.name.localeCompare(b.name)).map(c => `
+      <div class="list-item"><div class="grow"><div>${esc(c.name)}</div><div class="muted">${counts[c.name] || 0} transactions · ${ruleCounts[c.name] || 0} rules</div>
+      <label class="check" style="margin-top:4px;font-size:13px"><input type="checkbox" ${c.spend ? '' : 'checked'} onchange="toggleSpend(${esc(JSON.stringify(c.name))}, !this.checked)"> Not spending</label></div>
+      <button class="link" onclick="renameCat(${esc(JSON.stringify(c.name))})">Rename</button><button class="link" onclick="mergeCat(${esc(JSON.stringify(c.name))})">Merge</button><button class="link danger" onclick="deleteCat(${esc(JSON.stringify(c.name))})">Delete</button></div>`).join('')}</div></div>`;
+  h += `<div class="card"><h2>Backup</h2><div class="muted">Everything (transactions, your category edits, rules, categories) in one file: spending-backup.json. iPhone can clear the app's saved data if unused for about a week — this file is the real copy.</div>
+    <div style="margin-top:6px">${S.backupDirty ? '<b>Edits not backed up</b> · ' : 'Backed up · '}<span class="muted">saved data ${storageSize()}</span></div>
+    <div class="btns"><button onclick="exportBackup()">Export backup</button><button onclick="$('#backupIn').click()">Restore backup</button></div>
+    <div class="btns"><button class="danger" onclick="clearAll()">Clear all data</button></div></div>`;
+  return h;
+}
+function storageSize(){ if (saveTimer) writeNow(); let n = 0; try { n = (localStorage.getItem(KEY) || '').length; } catch(e){} return (n / 1024 / 1024).toFixed(2) + ' MB of ~5 MB'; }
+function setTheme(t){ try { localStorage.setItem(THEME_KEY, t); } catch(e){} applyTheme(t); }
+function addCat(){ const v = $('#newCat').value.trim(); if (!v) return; if (S.cats.some(c => c.name.toLowerCase() === v.toLowerCase())){ toast('Already exists'); return; } S.cats.push({name:v, spend:true}); save(); render(); toast('Added ' + v); }
+function toggleSpend(name, spend){ const c = S.cats.find(c => c.name === name); if (c){ c.spend = spend; save(); toast(name + (spend ? ' counts as spending' : ' not counted as spending')); } }
+function moveCat(from, to){ for (const t of S.txns) if (t.cat === from) t.cat = to; for (const r of S.rules) if (r.category === from) r.category = to; S.rulesDirty = true; }
+function renameCat(name){
+  openSheet(`<h3>Rename ${esc(name)}</h3><input type="text" id="rn" value="${esc(name)}"><div class="btns"><button id="rnNo">Cancel</button><button id="rnOk" class="pri">Rename</button></div>`, s => {
+    s.querySelector('#rnNo').onclick = () => closeSheet(true);
+    s.querySelector('#rnOk').onclick = () => { const v = s.querySelector('#rn').value.trim(); if (!v || v === name){ closeSheet(true); return; }
+      if (v.toLowerCase() === UN.toLowerCase() || S.cats.some(c => c.name.toLowerCase() === v.toLowerCase() && c.name !== name)){ toast('That name exists — use Merge'); return; }
+      S.cats.find(c => c.name === name).name = v; moveCat(name, v); if (F.cat === name) F.cat = v; save(); closeSheet(true); render(); toast('Renamed'); };
+  });
+}
+function mergeCat(name){
+  const others = catNames().filter(n => n !== name).sort((a,b) => a.localeCompare(b));
+  openSheet(`<h3>Merge ${esc(name)} into…</h3><div class="muted">All its transactions and rules move to the category you pick. ${esc(name)} is then removed.</div>
+    <select id="mt" style="margin-top:8px">${others.map(n => `<option>${esc(n)}</option>`).join('')}</select>
+    <div class="btns"><button id="mNo">Cancel</button><button id="mOk" class="pri">Merge</button></div>`, s => {
+      s.querySelector('#mNo').onclick = () => closeSheet(true);
+      s.querySelector('#mOk').onclick = () => { const to = s.querySelector('#mt').value; moveCat(name, to); S.cats = S.cats.filter(c => c.name !== name); if (F.cat === name) F.cat = to; save(); closeSheet(true); render(); toast('Merged into ' + to); };
+    });
+}
+async function deleteCat(name){
+  const tn = S.txns.filter(t => t.cat === name).length, rn = S.rules.filter(r => r.category === name).length;
+  if (!await confirmSheet('Delete ' + name + '?', `${tn} transaction${tn === 1 ? '' : 's'} become Uncategorized and ${rn} rule${rn === 1 ? '' : 's'} are removed. To keep them, use Merge instead.`, 'Delete', true)) return;
+  for (const t of S.txns) if (t.cat === name){ t.cat = UN; t.how = 'none'; }
+  S.rules = S.rules.filter(r => r.category !== name); S.cats = S.cats.filter(c => c.name !== name); if (rn) S.rulesDirty = true;
+  if (F.cat === name) F.cat = ''; save(); render(); toast('Deleted');
+}
+async function removeFile(i){
+  const f = S.files[i]; const n = S.txns.filter(t => t.file === f.name).length;
+  if (!await confirmSheet('Remove ' + f.name + '?', `${n} transactions from this file will be removed from the app. The file in your folder isn't touched.`, 'Remove', true)) return;
+  S.txns = S.txns.filter(t => t.file !== f.name); S.files.splice(i, 1); save(); render();
+}
+async function clearAll(){
+  if (!await confirmSheet('Clear all data?', 'Removes all transactions, rules and categories from the app. Your files in the folder are not touched. Export a backup first if unsure.', 'Clear everything', true)) return;
+  S = {txns:[], rules:[], cats:[], formats:{}, files:[], rulesDirty:false, backupDirty:false}; load(); save(); render(); toast('Cleared');
+}
+
+// ---------- export / copy ----------
+function exportMapping(){ exportSheet('mapping.csv', mappingCSV(), 'text/csv', () => { S.rulesDirty = false; save(true); render(); }); }
+function exportBackup(){ exportSheet('spending-backup.json', JSON.stringify(S), 'application/json', () => { S.backupDirty = false; save(true); render(); }); }
+function exportSheet(name, text, type, onDone){
+  openSheet(`<h3>Save ${esc(name)}</h3>
+    <div class="muted">Tap Save, then <b>Save to Files</b> → your Statements folder → <b>Replace</b>. Same folder and same name, or iPhone makes a copy.</div>
+    <div class="btns"><button id="xCopy">Copy text instead</button><button id="xSave" class="pri">Save</button></div>`, s => {
+      s.querySelector('#xSave').onclick = () => { closeSheet(true); shareFile(name, text, type, onDone); };
+      s.querySelector('#xCopy').onclick = () => { copyText(text); closeSheet(true); };
+    });
+}
+async function shareFile(name, text, type, onDone){
+  let file;
+  try { file = new File([text], name, {type: type || 'text/plain'}); } catch(e){ file = null; }
+  if (file && navigator.canShare && navigator.canShare({files:[file]})){
+    try { await navigator.share({files:[file]}); toast('Saved ' + name); onDone && onDone(); }
+    catch(e){ if (e && e.name === 'AbortError') toast('Not saved'); else { toast('Share failed — copied text instead'); copyText(text); } }
+  } else {
+    copyText(text); toast('Saving not supported here — text copied');
+  }
+}
+function copyText(text){
+  const fallback = () => { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.focus(); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch(e){} ta.remove(); toast(ok ? 'Copied' : 'Copy failed'); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => toast('Copied'), fallback); else fallback();
+}
+async function restoreBackup(file){
+  try {
+    const d = JSON.parse(await file.text());
+    if (!Array.isArray(d.txns) || !Array.isArray(d.rules)){ toast('Not a backup file'); return; }
+    if (!await confirmSheet('Restore backup?', `Replaces everything in the app with ${d.txns.length} transactions and ${d.rules.length} rules from ${esc(file.name)}.`, 'Restore', true)) return;
+    S = Object.assign({txns:[], rules:[], cats:[], formats:{}, files:[], rulesDirty:false}, d); save(); render(); toast('Restored');
+  } catch(e){ toast('Could not read backup'); }
+}
+
+// ---------- navigation ----------
+function pickFiles(){ $('#fileIn').click(); }
+function toTop(){
+  const f = () => { const se = document.scrollingElement || document.documentElement; se.scrollTop = 0; document.documentElement.scrollTop = 0; document.body.scrollTop = 0; window.scrollTo(0, 0); };
+  f(); requestAnimationFrame(() => { f(); setTimeout(f, 60); });
+}
+function go(t){ blurAll(); tab = t; F.selecting = false; F.sel.clear(); document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); render(); toTop(); }
+function goCat(c){ F.cat = c; F.q = ''; F.limit = PAGE; go('txns'); }
+function setMonth(m){ F.month = m; render(); toTop(); }
+function render(){
+  renderMonthSelect();
+  const m = $('#main');
+  if (tab === 'summary') m.innerHTML = renderSummary();
+  else if (tab === 'txns'){ m.innerHTML = renderTxns(); wireTxns(); }
+  else if (tab === 'trends') m.innerHTML = renderTrends();
+  else if (tab === 'rules'){ m.innerHTML = renderRules(); wireRules(); }
+  else m.innerHTML = renderSetup();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
+$('#month').onchange = e => { F.month = e.target.value; F.limit = PAGE; render(); };
+$('#fileIn').onchange = e => { handleFiles(e.target.files); e.target.value = ''; };
+$('#backupIn').onchange = e => { if (e.target.files[0]) restoreBackup(e.target.files[0]); e.target.value = ''; };
+load(); render();
+</script>
+</body>
+</html>
