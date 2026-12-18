@@ -495,20 +495,38 @@ async function importMapping(ft){
   const n = applyRulesToUncategorized();
   toast(`Loaded ${S.rules.length} rules` + (n ? `, categorized ${n}` : ''));
 }
+function guessSrcFromHeader(h){
+  if (!h) return '';
+  const j = h.map(x => x.trim().toLowerCase()).join('|');
+  if (j.includes('card holder name')) return 'PC';
+  if (j.includes('sub-description') || j.includes('type of transaction')) return 'Scotia';
+  return '';
+}
+// remembered layout: exact header match first, then same layout + bank, then any headerless layout for that bank
+function findFormat(a, guess){
+  if (a.hasHeader && S.formats[a.sig]) return S.formats[a.sig];
+  if (guess && S.formats[a.sig + '|' + guess]) return S.formats[a.sig + '|' + guess];
+  if (guess && !a.hasHeader){
+    const k = Object.keys(S.formats).filter(k => k.startsWith('n:') && k.endsWith('|' + guess)).pop();
+    if (k){ const f = S.formats[k].f; const n = a.n; if ([f.date, f.desc, f.amt, f.debit, f.credit].every(i => i < n)) return S.formats[k]; }
+  }
+  return null;
+}
 async function importStatement(ft){
   const rows = parseCSV(ft.text);
   if (!rows.length){ toast(ft.name + ' is empty'); return; }
   const a = analyze(rows);
-  const guess = guessSrcFromName(ft.name);
-  const sigKey = a.sig + '|' + guess;
-  let fmt = guess ? S.formats[sigKey] : null;
-  if (!fmt){
-    fmt = await formatSheet(ft.name, a, guess);
+  const guess = guessSrcFromName(ft.name) || guessSrcFromHeader(a.header);
+  let fmt = findFormat(a, guess);
+  let built = fmt ? buildRows(a.data, fmt.f, fmt.src, ft.name) : [];
+  if (!fmt || !built.length){
+    fmt = await formatSheet(ft.name, a, guess || (fmt && fmt.src) || '');
     if (!fmt) { toast('Skipped ' + ft.name); return; }
-    const k = a.sig + '|' + (guess || '');
-    if (guess) S.formats[k] = fmt;
+    const src = fmt.src || guess || '';
+    if (src) S.formats[a.sig + '|' + src] = fmt;
+    if (a.hasHeader) S.formats[a.sig] = fmt;   // headers identify the bank on their own
+    built = buildRows(a.data, fmt.f, fmt.src, ft.name);
   }
-  const built = buildRows(a.data, fmt.f, fmt.src, ft.name);
   // de-duplicate against what's stored (handles re-imports and overlapping statements; keeps repeats inside one file)
   const key = t => t.date + '|' + t.amt.toFixed(2) + '|' + t.src + '|' + cleanDesc(t.desc);
   const have = new Map(); for (const t of S.txns){ const k = key(t); have.set(k, (have.get(k) || 0) + 1); }
@@ -899,6 +917,7 @@ function renderSetup(){
   h += `<div class="card"><h2>Files</h2>
     <div class="muted">Pick mapping.csv and statement CSVs from your Statements folder. Duplicates are skipped.</div>
     <div class="btns"><button class="pri" onclick="pickFiles()">Load files</button></div>
+    <div class="muted" style="margin-top:8px">${Object.keys(S.formats).length ? 'File layouts remembered — files from known banks import without asking. ' : ''}<button class="link" onclick="forgetFormats()">Forget file layouts</button></div>
     ${S.files.length ? `<div style="margin-top:10px">${S.files.map((f, i) => `<div class="list-item"><div class="grow">${esc(f.name)}<div class="muted">${f.rows} rows · ${f.at}</div></div><button class="link danger" onclick="removeFile(${i})">Remove</button></div>`).join('')}</div>` : ''}</div>`;
   h += `<div class="card"><h2>Mapping</h2><div>${S.rules.length} rules${S.rulesDirty ? ' · <b>changes not exported</b>' : ''}</div>
     <div class="muted">Export saves a new mapping.csv. Replace the old one in your folder with it.</div>
@@ -917,6 +936,7 @@ function renderSetup(){
 }
 function storageSize(){ if (saveTimer) writeNow(); let n = 0; try { n = (localStorage.getItem(KEY) || '').length; } catch(e){} return (n / 1024 / 1024).toFixed(2) + ' MB of ~5 MB'; }
 function setTheme(t){ try { localStorage.setItem(THEME_KEY, t); } catch(e){} applyTheme(t); }
+function forgetFormats(){ S.formats = {}; save(true); render(); toast('Layouts forgotten — next import will ask'); }
 function addCat(){ const v = $('#newCat').value.trim(); if (!v) return; if (S.cats.some(c => c.name.toLowerCase() === v.toLowerCase())){ toast('Already exists'); return; } S.cats.push({name:v, spend:true}); save(); render(); toast('Added ' + v); }
 function toggleSpend(name, spend){ const c = S.cats.find(c => c.name === name); if (c){ c.spend = spend; save(); toast(name + (spend ? ' counts as spending' : ' not counted as spending')); } }
 function moveCat(from, to){ for (const t of S.txns) if (t.cat === from) t.cat = to; for (const r of S.rules) if (r.category === from) r.category = to; S.rulesDirty = true; }
