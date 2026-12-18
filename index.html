@@ -84,6 +84,8 @@ nav button.on{color:var(--acc);background:var(--acc2);font-weight:700}
 .check input{width:20px;height:20px}
 #toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:14px;z-index:30;display:none;max-width:90%}
 .hide{display:none!important}
+.range{display:flex;gap:6px;align-items:center}
+.range select{width:auto;min-height:36px;padding:6px 8px}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
 .chart text{font-size:10px;fill:var(--ink2)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px}
@@ -96,7 +98,7 @@ nav button.on{color:var(--acc);background:var(--acc2);font-weight:700}
 <body>
 <header>
   <h1 id="title">Spending</h1>
-  <select id="month" aria-label="Month" style="width:auto;max-width:48%"></select>
+  <div id="range" class="range"><select id="rFrom" aria-label="From month"></select><span class="muted">–</span><select id="rTo" aria-label="To month"></select></div>
 </header>
 <main id="main"></main>
 <nav id="nav">
@@ -166,8 +168,8 @@ function agg(){
   aggCache = {by, months: Object.keys(by).sort().reverse()}; aggVer = dataVer;
   return aggCache;
 }
-function catTotals(month){
-  const a = agg(); const ms = month === 'all' ? a.months : [month]; const r = {};
+function catTotals(ms){
+  const a = agg(); const r = {};
   for (const m of ms) for (const [c, e] of Object.entries(a.by[m] || {})){
     const x = r[c] || (r[c] = {net:0, inn:0, out:0, n:0}); x.net += e.net; x.inn += e.inn; x.out += e.out; x.n += e.n;
   }
@@ -644,14 +646,17 @@ function formatSheet(name, a, guess){
 
 // ---------- views ----------
 function months(){ return agg().months.slice(); }
-const inMonth = t => F.month === 'all' || t.date.startsWith(F.month);
-
+// one month range shared by Summary, Transactions and Trends
+const inMonth = t => { const m = t.date.slice(0,7), u = S.ui; return (!u.tFrom || m >= u.tFrom) && (!u.tTo || m <= u.tTo); };
 function renderMonthSelect(){
-  const ms = months(); const sel = $('#month');
-  if (F.month !== 'all' && !ms.includes(F.month)) F.month = 'all';
-  sel.innerHTML = `<option value="all">All months</option>` + ms.map(m => `<option value="${m}" ${m === F.month ? 'selected' : ''}>${monthLabel(m)}</option>`).join('');
-  sel.classList.toggle('hide', !['summary','txns'].includes(tab) || !ms.length);
+  const ms = months().slice().reverse(), u = S.ui;
+  if (u.tFrom && !ms.includes(u.tFrom)) u.tFrom = '';
+  if (u.tTo && !ms.includes(u.tTo)) u.tTo = '';
+  const opt = (sel, first) => `<option value="">${first}</option>` + ms.map(m => `<option value="${m}" ${m === sel ? 'selected' : ''}>${monthLabel(m)}</option>`).join('');
+  $('#rFrom').innerHTML = opt(u.tFrom, 'Earliest'); $('#rTo').innerHTML = opt(u.tTo, 'Latest');
+  $('#range').classList.toggle('hide', !['summary','txns','trends'].includes(tab) || !ms.length);
 }
+function setRange(a, b){ if (a && b && a > b) [a, b] = [b, a]; S.ui.tFrom = a; S.ui.tTo = b; F.limit = PAGE; save(); render(); }
 
 function emptyState(){
   return `<div class="card"><h2>Get started</h2>
@@ -663,14 +668,15 @@ function storageNote(){ return storageOK ? '' : `<p class="banner" style="cursor
 
 function renderSummary(){
   if (!S.txns.length) return emptyState();
-  const tot = catTotals(F.month);
+  const rms = trendMonths();
+  const tot = catTotals(rms);
   const by = {}; for (const [c, e] of Object.entries(tot)) by[c] = e.net;
   const spendRows = Object.entries(by).filter(([c]) => isSpend(c)).map(([c,v]) => [c, -v]).sort((a,b) => b[1] - a[1]);
   const spent = spendRows.reduce((s, r) => s + r[1], 0);
   const income = by['Income'] || 0;
   const unN = tot[UN] ? tot[UN].n : 0;
   const max = Math.max(1, ...spendRows.map(r => r[1]));
-  const nMonths = F.month === 'all' ? months().length : 1;
+  const nMonths = rms.length;
   let h = storageNote();
   if (unN) h += `<div class="banner" onclick="goCat('${UN}')">${unN} uncategorized transaction${unN === 1 ? '' : 's'} — tap to sort</div>`;
   if (isDirty()) h += `<div class="banner" onclick="saveConfig()">Changes not saved to config — tap to save</div>`;
@@ -678,15 +684,15 @@ function renderSummary(){
     <div class="kpi"><div class="v">${money0(spent)}</div><div class="l">Spent</div></div>
     <div class="kpi"><div class="v">${money0(income)}</div><div class="l">Income</div></div>
     <div class="kpi"><div class="v">${money0(income - spent)}</div><div class="l">Left over</div></div></div>
-    ${nMonths > 1 ? `<div class="muted" style="margin-top:8px">${nMonths} months · average spent ${money0(spent / nMonths)}/month</div>` : ''}</div>`;
+    <div class="muted" style="margin-top:8px">${rms.length ? (rms.length > 1 ? monthLabel(rms[0]) + ' – ' + monthLabel(rms[rms.length-1]) : monthLabel(rms[0])) : 'No months in range'}${nMonths > 1 ? ` · ${nMonths} months · average spent ${money0(spent / nMonths)}/month` : ''}${S.ui.tFrom || S.ui.tTo ? ` · <button class="link" onclick="setRange('','')">Show all months</button>` : ''}</div></div>`;
   h += `<div class="card"><h2>Spending by category</h2>${spendRows.map(([c,v]) => `
     <div class="bar-row" onclick="goCat(${esc(JSON.stringify(c))})"><div class="top"><span>${esc(c)}</span><span class="num">${money0(v)}${nMonths > 1 ? ` <span class="muted">· ${money0(v / nMonths)}/mo</span>` : ''}</span></div>
     <div class="fill" style="width:${Math.max(0, v) / max * 100}%${c === UN ? ';background:var(--warn)' : ''}"></div></div>`).join('') || '<div class="muted">No spending</div>'}</div>`;
   const ns = Object.keys(by).filter(c => !isSpend(c)).sort();
   if (ns.length) h += `<div class="card"><h2>Not counted as spending</h2>${ns.map(c => {
       return `<div class="list-item" style="cursor:pointer" onclick="goCat(${esc(JSON.stringify(c))})"><span class="grow">${esc(c)}</span><span class="num muted">in ${money0(tot[c].inn)} · out ${money0(tot[c].out)}</span></div>`; }).join('')}</div>`;
-  if (F.month === 'all'){
-    const ms = months().slice().reverse();
+  if (rms.length > 1){
+    const ms = rms;
     const A = agg();
     const mv = ms.map(m => [m, -Object.entries(A.by[m] || {}).filter(([c]) => isSpend(c)).reduce((s,[,e]) => s + e.net, 0)]);
     const mmax = Math.max(1, ...mv.map(x => x[1]));
@@ -826,9 +832,7 @@ function renderTrends(){
   const allTot = rows.reduce((s,r) => s + r.tot, 0);
   const cats = (ui.tCats || []).filter(c => catNames().includes(c) || c === UN);
   return `<div class="card">
-    <div class="row"><div class="grow"><label class="muted">From</label><select id="tFrom">${opt(ui.tFrom, 'Earliest')}</select></div>
-    <div class="grow"><label class="muted">To</label><select id="tTo">${opt(ui.tTo, 'Latest')}</select></div></div>
-    <h2 style="margin-top:14px">Monthly spending</h2>
+    <h2>Monthly spending</h2>
     <button id="tCatBtn" style="width:100%;text-align:left">${cats.length ? esc(cats.length + ' categor' + (cats.length === 1 ? 'y' : 'ies') + ' ▾') : 'All spending ▾ <span class="muted">(tap to pick categories)</span>'}</button>
     <div class="chart" id="chart" style="margin-top:8px">${chartSVG(ms, cats)}</div>
     <div class="legend">${cats.length ? cats.map((c,i) => `<span><i style="background:var(--s${i+1})"></i>${esc(c)}</span>`).join('') : ''}</div>
@@ -869,10 +873,8 @@ function chartSVG(ms, cats){
 function niceStep(raw){ const p = Math.pow(10, Math.floor(Math.log10(raw || 1))); const f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
 function shortMoney(v){ const a = Math.abs(v); return (v < 0 ? '-' : '') + '$' + (a >= 1000 ? (a / 1000).toFixed(a % 1000 === 0 ? 0 : 1) + 'k' : Math.round(a)); }
 function wireTrends(){
-  const f = $('#tFrom'), t = $('#tTo'); if (!f) return;
-  const upd = () => { let a = f.value, b = t.value; if (a && b && a > b) [a, b] = [b, a]; S.ui.tFrom = a; S.ui.tTo = b; save(); render(); };
-  f.onchange = upd; t.onchange = upd;
-  $('#tCatBtn').onclick = pickTrendCats;
+  const cb = $('#tCatBtn'); if (!cb) return;
+  cb.onclick = pickTrendCats;
   const svg = $('#chart svg'); if (!svg) return;
   svg.addEventListener('click', e => {
     const r = e.target.closest('rect[data-i]'); if (!r) return;
@@ -1055,7 +1057,7 @@ function toTop(){
 }
 function go(t){ blurAll(); tab = t; F.selecting = false; F.sel.clear(); document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); render(); toTop(); }
 function goCat(c){ F.cat = c; F.q = ''; F.limit = PAGE; go('txns'); }
-function setMonth(m){ F.month = m; render(); toTop(); }
+function setMonth(m){ setRange(m, m); toTop(); }
 function render(){
   S.ui = Object.assign({tFrom:'', tTo:'', tCats:[], sort:'new'}, S.ui || {});
   renderMonthSelect();
@@ -1067,7 +1069,8 @@ function render(){
   else m.innerHTML = renderSetup();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
-$('#month').onchange = e => { F.month = e.target.value; F.limit = PAGE; render(); };
+$('#rFrom').onchange = e => setRange(e.target.value, S.ui.tTo);
+$('#rTo').onchange = e => setRange(S.ui.tFrom, e.target.value);
 $('#fileIn').onchange = e => { handleFiles(e.target.files); e.target.value = ''; };
 load(); render();
 </script>
