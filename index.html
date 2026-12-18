@@ -62,7 +62,10 @@ nav button.on{color:var(--acc);background:var(--acc2);font-weight:700}
 .selbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--card);width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
-.sheet h3{margin:0 0 10px;font-size:17px}
+.sheet{display:flex;flex-direction:column}
+.sheet > *{flex-shrink:0}
+.sheet h3{margin:0 0 10px;font-size:17px;order:-2}
+.sheet .btns.top{order:-1;position:sticky;top:-16px;z-index:3;background:var(--card);margin:-4px -16px 10px;padding:10px 16px;border-bottom:1px solid var(--line)}
 .sheet label{display:block;font-size:13px;color:var(--ink2);margin:10px 0 4px}
 .btns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .btns button{flex:1}
@@ -127,7 +130,7 @@ const newId = () => Date.now().toString(36) + (idc++).toString(36);
 function load(){
   try { const r = localStorage.getItem(KEY); if (r) S = Object.assign(S, JSON.parse(r)); }
   catch(e){ storageOK = false; }
-  S.ui = Object.assign({tFrom:'', tTo:'', tCats:[]}, S.ui || {});
+  S.ui = Object.assign({tFrom:'', tTo:'', tCats:[], sort:'new'}, S.ui || {});
   if (!S.cats.length) S.cats = DEFAULT_CATS.map(n => ({name:n, spend:!NONSPEND.includes(n)}));
 }
 let dataVer = 0, saveTimer = null;
@@ -367,7 +370,9 @@ function openSheet(html, mount, onClose){
   w.innerHTML = '<div class="sheet" role="dialog">' + html + '</div>';
   w.addEventListener('click', e => { if (e.target === w) closeSheet(); });
   document.body.appendChild(w); curSheet = w; curOnClose = onClose || null;
-  if (mount) mount(w.querySelector('.sheet'));
+  const sh = w.querySelector('.sheet');
+  const bs = sh.querySelectorAll(':scope > .btns'); if (bs.length) bs[bs.length - 1].classList.add('top');
+  if (mount) mount(sh);
 }
 function closeSheet(silent){
   if (!curSheet) return;
@@ -630,8 +635,15 @@ const lc = t => { let v = lcCache.get(t); if (v === undefined || v.d !== t.desc)
 function filteredTxns(){
   const q = F.q.trim().toLowerCase();
   return S.txns.filter(t => inMonth(t) && (!F.cat || t.cat === F.cat) && (!F.src || t.src === F.src) && (!q || lc(t).includes(q)))
-    .sort((a,b) => b.date.localeCompare(a.date) || a.desc.localeCompare(b.desc));
+    .sort(SORTS[(S.ui && S.ui.sort) || 'new'] || SORTS.new);
 }
+const SORTS = {
+  new: (a,b) => b.date.localeCompare(a.date) || a.desc.localeCompare(b.desc),
+  old: (a,b) => a.date.localeCompare(b.date) || a.desc.localeCompare(b.desc),
+  spend: (a,b) => a.amt - b.amt || b.date.localeCompare(a.date),
+  inn: (a,b) => b.amt - a.amt || b.date.localeCompare(a.date),
+};
+const SORT_LABELS = {new:'Newest first', old:'Oldest first', spend:'Biggest spend first', inn:'Biggest money in first'};
 const PAGE = 60;
 let curList = [];
 function renderTxns(){
@@ -640,7 +652,8 @@ function renderTxns(){
   return `<div class="filters">
     <input class="full" type="search" id="q" enterkeyhint="done" placeholder="Search description, e.g. tim horton" value="${esc(F.q)}" autocapitalize="off" autocorrect="off">
     <select id="fc"><option value="">All categories</option>${cats.map(c => `<option ${c === F.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-    <select id="fs"><option value="">All accounts</option>${[...new Set(S.txns.map(t => t.src))].sort().map(x => `<option ${x === F.src ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+    <select id="fs"><option value="">All accounts</option>${[...new Set(S.txns.map(t => t.src))].sort().map(x => `<option ${x === F.src ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    <select id="fsort" class="full" aria-label="Sort">${Object.entries(SORT_LABELS).map(([k,l]) => `<option value="${k}" ${k === S.ui.sort ? 'selected' : ''}>Sort: ${l}</option>`).join('')}</select></div>
     <div class="selbar" id="selbar"></div>
     <div class="card" id="txlist"></div>
     <div id="txmore"></div>`;
@@ -688,6 +701,7 @@ function wireTxns(){
   q.addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(() => { F.q = q.value; F.limit = PAGE; renderTxList(); }, 250); });
   $('#fc').onchange = e => { F.cat = e.target.value; F.limit = PAGE; renderTxList(); };
   $('#fs').onchange = e => { F.src = e.target.value; F.limit = PAGE; renderTxList(); };
+  $('#fsort').onchange = e => { S.ui.sort = e.target.value; save(true); F.limit = PAGE; renderTxList(); };
   $('#txlist').onclick = e => {
     const el = e.target.closest('.tx[data-id]'); if (!el) return;
     blurAll(); const id = el.dataset.id;
@@ -985,7 +999,7 @@ function go(t){ blurAll(); tab = t; F.selecting = false; F.sel.clear(); document
 function goCat(c){ F.cat = c; F.q = ''; F.limit = PAGE; go('txns'); }
 function setMonth(m){ F.month = m; render(); toTop(); }
 function render(){
-  S.ui = Object.assign({tFrom:'', tTo:'', tCats:[]}, S.ui || {});
+  S.ui = Object.assign({tFrom:'', tTo:'', tCats:[], sort:'new'}, S.ui || {});
   renderMonthSelect();
   const m = $('#main');
   if (tab === 'summary') m.innerHTML = renderSummary();
